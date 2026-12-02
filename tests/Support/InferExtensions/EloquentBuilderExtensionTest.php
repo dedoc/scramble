@@ -111,6 +111,18 @@ it('tracks relations passed to with() on builder', function (string $expression,
         PlainModel_EloquentBuilderExtensionTest::class."::query()->with(['users', 'posts' => fn (\$q) => \$q, 'comments' => fn (\$q) => \$q])",
         'list{string(users), string(posts), string(comments)}',
     ],
+    'nested array relations' => [
+        PlainModel_EloquentBuilderExtensionTest::class."::query()->with(['posts' => ['comments', 'user' => ['team']], 'team'])",
+        'list{string(posts.comments), string(posts.user.team), string(team)}',
+    ],
+    'nested array relations with closure' => [
+        PlainModel_EloquentBuilderExtensionTest::class."::query()->with(['posts' => ['comments' => fn (\$q) => \$q]])",
+        'list{string(posts.comments)}',
+    ],
+    'empty nested array relations' => [
+        PlainModel_EloquentBuilderExtensionTest::class."::query()->with(['posts' => []])",
+        'list{string(posts)}',
+    ],
     'without variadic strings' => [
         PlainModel_EloquentBuilderExtensionTest::class."::query()->with('user', 'comments', 'team')->without('user', 'comments')",
         'list{string(team)}',

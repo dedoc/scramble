@@ -40,6 +40,10 @@ describe('eloquent collection load/loadMissing', function () {
             '(new '.EloquentCollection::class.'([new '.SamplePostModel::class.']))->load(\'comments\')',
             'list{string(comments)}',
         ],
+        'nested array relations' => [
+            '(new '.EloquentCollection::class.'([new '.SamplePostModel::class.']))->load([\'comments\' => [\'user\']])',
+            'list{string(comments.user)}',
+        ],
     ]);
 
     it('tracks relations passed to loadMissing() on collection', function (string $expression, string $expectedRelationsType) {

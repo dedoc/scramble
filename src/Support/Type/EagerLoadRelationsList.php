@@ -26,20 +26,40 @@ class EagerLoadRelationsList implements ResolvingType
             return new KeyedArrayType([], isList: true);
         }
 
-        $items = [];
+        return new KeyedArrayType(
+            array_map(
+                fn (string $path) => new ArrayItemType_(null, new LiteralStringType($path)),
+                $this->flattenRelations($relationsType),
+            ),
+            isList: true,
+        );
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function flattenRelations(KeyedArrayType $relationsType, string $prefix = ''): array
+    {
+        $paths = [];
 
         foreach ($relationsType->items as $item) {
             if (is_string($item->key)) {
-                $items[] = new ArrayItemType_(null, new LiteralStringType($item->key));
+                $path = $prefix.$item->key;
+
+                $nestedPaths = $item->value instanceof KeyedArrayType
+                    ? $this->flattenRelations($item->value, $path.'.')
+                    : [];
+
+                array_push($paths, ...($nestedPaths ?: [$path]));
 
                 continue;
             }
 
             if ($item->value instanceof LiteralStringType) {
-                $items[] = new ArrayItemType_(null, $item->value);
+                $paths[] = $prefix.$item->value->value;
             }
         }
 
-        return new KeyedArrayType($items, isList: true);
+        return $paths;
     }
 }
