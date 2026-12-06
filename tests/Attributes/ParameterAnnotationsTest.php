@@ -11,10 +11,12 @@ use Dedoc\Scramble\Attributes\PathParameter;
 use Dedoc\Scramble\Attributes\QueryParameter;
 use Dedoc\Scramble\Attributes\SchemaName;
 use Dedoc\Scramble\Generator;
+use Dedoc\Scramble\Support\Generator\Reference;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\Rule;
 
 it('body parameters attaches info to inferred params', function () {
     $openApi = generateForRoute(fn (Router $r) => $r->post('api/test', BodyParameterController_ParameterAnnotationsTest::class));
@@ -238,6 +240,39 @@ class BodyParameterOnFormRequestFormRequest_ParameterAnnotationsTest extends For
 class BodyParameterOnFormRequestController_ParameterAnnotationsTest
 {
     public function __invoke(BodyParameterOnFormRequestFormRequest_ParameterAnnotationsTest $request) {}
+}
+
+it('resolves an inferred body parameter to the registered enum schema', function () {
+    $components = generateForRoute(fn (Router $r) => $r->post('api/test', EnumBodyParameterOnFormRequestController_ParameterAnnotationsTest::class), result: true)
+        ->openApi()
+        ->components;
+
+    $reference = $components
+        ->getSchema(EnumBodyParameterOnFormRequestFormRequest_ParameterAnnotationsTest::class)
+        ->type->properties['status'];
+
+    $enumSchema = $components->getSchema(
+        class_basename(StatusEnum_ParameterAnnotationsTest::class)
+    );
+
+    expect($reference)->toBeInstanceOf(Reference::class)
+        ->and($reference->resolve())->toBe($enumSchema);
+});
+enum StatusEnum_ParameterAnnotationsTest: string
+{
+    case Active = 'active';
+}
+#[BodyParameter('status', 'The status')]
+class EnumBodyParameterOnFormRequestFormRequest_ParameterAnnotationsTest extends FormRequest
+{
+    public function rules(): array
+    {
+        return ['status' => ['required', Rule::enum(StatusEnum_ParameterAnnotationsTest::class)]];
+    }
+}
+class EnumBodyParameterOnFormRequestController_ParameterAnnotationsTest
+{
+    public function __invoke(EnumBodyParameterOnFormRequestFormRequest_ParameterAnnotationsTest $request) {}
 }
 
 it('reads QueryParameter attribute from FormRequest class for GET requests', function () {
