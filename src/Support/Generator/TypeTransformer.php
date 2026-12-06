@@ -32,12 +32,11 @@ use Dedoc\Scramble\Support\Type\Type;
 use Dedoc\Scramble\Support\Type\TypeHelper;
 use Dedoc\Scramble\Support\Type\Union;
 use Dedoc\Scramble\Support\Type\UnknownType as InferUnknownType;
+use Dedoc\Scramble\Support\Utils;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Str;
 use PHPStan\PhpDocParser\Ast\PhpDoc\DeprecatedTagValueNode;
 use PHPStan\PhpDocParser\Ast\PhpDoc\PhpDocNode;
-
-use function DeepCopy\deep_copy;
 
 /**
  * Transforms PHP type to OpenAPI schema type.
@@ -503,7 +502,7 @@ class TypeTransformer
                 $typeResponse = $this->toResponse($type);
 
                 if ($typeResponse instanceof Reference) {
-                    $typeResponse = deep_copy($typeResponse->resolve());
+                    $typeResponse = Utils::deepCopy($typeResponse->resolve());
                 }
 
                 if ($typeResponse instanceof Response) {
