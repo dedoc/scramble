@@ -9,16 +9,13 @@ use Dedoc\Scramble\Attributes\Parameter as ParameterAttribute;
 use Dedoc\Scramble\PhpDoc\PhpDocTypeHelper;
 use Dedoc\Scramble\Support\Generator\MissingValue as OpenApiMissingValue;
 use Dedoc\Scramble\Support\Generator\Parameter;
-use Dedoc\Scramble\Support\Generator\Reference;
 use Dedoc\Scramble\Support\Generator\Schema;
 use Dedoc\Scramble\Support\Generator\Types\MixedType;
 use Dedoc\Scramble\Support\Generator\TypeTransformer;
 use Dedoc\Scramble\Support\OperationExtensions\RulesExtractor\ParametersExtractionResult;
 use Dedoc\Scramble\Support\PhpDoc;
 use Dedoc\Scramble\Support\RouteInfo;
-use DeepCopy\DeepCopy;
-use DeepCopy\Filter\KeepFilter;
-use DeepCopy\Matcher\PropertyMatcher;
+use Dedoc\Scramble\Support\Utils;
 use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
 use ReflectionAttribute;
 use ReflectionClass;
@@ -120,7 +117,7 @@ class AttributesParametersExtractor implements ParameterExtractor
             return $attributeParameter;
         }
 
-        $parameter = $this->copyInferredParameter($inferredParameter);
+        $parameter = Utils::deepCopy($inferredParameter);
 
         $namedAttributes = $this->createNamedAttributes($attribute::class, $attributeArguments);
 
@@ -165,15 +162,6 @@ class AttributesParametersExtractor implements ParameterExtractor
         }
 
         return $parameter;
-    }
-
-    private function copyInferredParameter(Parameter $parameter): Parameter
-    {
-        $copier = new DeepCopy;
-        // References must keep pointing to the shared components registry instead of a copy of it.
-        $copier->addFilter(new KeepFilter, new PropertyMatcher(Reference::class, 'components'));
-
-        return $copier->copy($parameter);
     }
 
     private function createParameterFromAttribute(ParameterAttribute $attribute): Parameter

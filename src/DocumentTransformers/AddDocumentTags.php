@@ -9,10 +9,9 @@ use Dedoc\Scramble\OpenApiContext;
 use Dedoc\Scramble\Support\Generator\ExternalDocumentation;
 use Dedoc\Scramble\Support\Generator\OpenApi;
 use Dedoc\Scramble\Support\Generator\Tag;
+use Dedoc\Scramble\Support\Utils;
 use Illuminate\Support\Collection;
 use ReflectionAttribute;
-
-use function DeepCopy\deep_copy;
 
 class AddDocumentTags implements DocumentTransformer
 {
@@ -78,7 +77,7 @@ class AddDocumentTags implements DocumentTransformer
             $acc->offsetSet($name, $tag);
 
             return $acc;
-        }, collect(deep_copy($configuredTags))->keyBy(fn (Tag $tag) => $tag->name));
+        }, collect(Utils::deepCopy($configuredTags))->keyBy(fn (Tag $tag) => $tag->name));
 
         $this->addMissingParentTags($tags, $createMissingParents);
 
