@@ -472,6 +472,24 @@ it('properly handles nested required rules for object by making object required'
         ]);
 });
 
+it('does not make object required when only properties of its array items are required', function () {
+    $rules = [
+        'foo' => ['nullable', 'array'],
+        'foo.name' => ['string'],
+        'foo.links' => ['nullable', 'array'],
+        'foo.links.*.url' => ['required', 'string'],
+    ];
+
+    $params = validationRulesToDocumentationWithDeep(($this->buildRulesToParameters)($rules));
+
+    expect($params = collect($params)->map->toArray()->all())
+        ->toHaveCount(1)
+        ->and($params[0])
+        ->not->toHaveKey('required')
+        ->and($params[0]['schema']['properties']['links']['items'])
+        ->toMatchArray(['required' => ['url']]);
+});
+
 it('properly handles nested required rules for array by not making array required', function () {
     $rules = [
         'items.*.param1' => ['required', 'integer'],
