@@ -81,6 +81,10 @@ class FunctionLikeAstDefinitionBuilder implements FunctionLikeDefinitionBuilder
             throw new LogicException('Definition must be an instance of FunctionLikeAstDefinition');
         }
 
+        if ($this->declaringClassDefinition) {
+            $definition->definingClassName = $this->declaringClassDefinition->name;
+        }
+
         $definition
             ->setAstNode($this->functionLike)
             ->setScope($scope);
@@ -345,6 +349,8 @@ class FunctionLikeAstDefinitionBuilder implements FunctionLikeDefinitionBuilder
 
     public static function resolveFunctionExceptions(Scope $scope, FunctionLikeDefinition $functionLikeDefinition): void
     {
+        $functionLikeDefinition->snapshotUnresolved();
+
         $functionType = $functionLikeDefinition->type;
 
         foreach ($functionType->exceptions as $i => $exceptionType) {
@@ -358,6 +364,8 @@ class FunctionLikeAstDefinitionBuilder implements FunctionLikeDefinitionBuilder
 
     public static function resolveFunctionReturnReferences(Scope $scope, FunctionLikeDefinition $functionLikeDefinition): void
     {
+        $functionLikeDefinition->snapshotUnresolved();
+
         $functionType = $functionLikeDefinition->type;
 
         $returnType = $functionType->getReturnType();
@@ -367,6 +375,8 @@ class FunctionLikeAstDefinitionBuilder implements FunctionLikeDefinitionBuilder
 
     public static function resolveFunctionParameterDefaults(Scope $scope, FunctionLikeDefinition $functionLikeDefinition): void
     {
+        $functionLikeDefinition->snapshotUnresolved();
+
         $referenceTypeResolver = ReferenceTypeResolver::getInstance();
 
         foreach ($functionLikeDefinition->argumentsDefaults as $name => $argumentDefault) {

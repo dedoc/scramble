@@ -28,7 +28,7 @@ class MethodAnalyzer
             return $methodDefinition;
         }
 
-        return $this->classDefinition->methods[$methodDefinition->type->name] = (new FunctionLikeAstDefinitionBuilder(
+        $definition = (new FunctionLikeAstDefinitionBuilder(
             $methodDefinition->type->name,
             $node,
             $this->index,
@@ -40,6 +40,12 @@ class MethodAnalyzer
                 ? $this->index->getClassDefinition($methodDefinition->definingClassName)
                 : null,
         ))->build();
+
+        if ($methodDefinition->definingClassName) {
+            $definition->definingClassName = $methodDefinition->definingClassName;
+        }
+
+        return $this->classDefinition->methods[$methodDefinition->type->name] = $definition;
     }
 
     private function getClassReflector(): ClassReflector

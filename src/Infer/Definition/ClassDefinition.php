@@ -42,6 +42,9 @@ class ClassDefinition implements ClassDefinitionContract
     /** @var array<string, true> */
     protected array $loadedMethods = [];
 
+    /** @var array<string, array<string, FunctionLikeDefinition>> */
+    protected array $resolvedMethodsForStaticClass = [];
+
     /** @var Collection<string, Collection<string, Type>> */
     private Collection $classContexts;
 
@@ -168,6 +171,34 @@ class ClassDefinition implements ClassDefinitionContract
         return $this->getFunctionLikeDefinitionBuiltFromAst($methodDefinition, $name, $scope, $indexBuilders, $withSideEffects);
     }
 
+    /**
+     * @param  IndexBuilder<array<string, mixed>>[]  $indexBuilders
+     */
+    public function getMethodDefinitionForStaticClass(
+        string $name,
+        ClassDefinition $staticClassDefinition,
+        Scope $scope = new GlobalScope,
+        array $indexBuilders = [],
+        bool $withSideEffects = false,
+    ): ?FunctionLikeDefinition {
+        if ($staticClassDefinition->name === $this->name) {
+            return $this->getMethodDefinition($name, $scope, $indexBuilders, $withSideEffects);
+        }
+
+        if (! $methodDefinition = $this->lazilyLoadMethodDefinition($name)) {
+            return $this->getFunctionLikeDefinitionBuiltFromReflection($name);
+        }
+
+        return $this->getFunctionLikeDefinitionBuiltFromAst(
+            $methodDefinition,
+            $name,
+            $scope,
+            $indexBuilders,
+            $withSideEffects,
+            $staticClassDefinition,
+        );
+    }
+
     protected function isMethodDefinedInNonAstAnalyzableTrait(string $name): bool
     {
         if (! $reflectionMethod = $this->findReflectionMethod($name)) {
@@ -282,6 +313,7 @@ class ClassDefinition implements ClassDefinitionContract
         Scope $scope = new GlobalScope,
         array $indexBuilders = [],
         bool $withSideEffects = false,
+        ?ClassDefinition $staticClassDefinition = null,
     ): ?FunctionLikeDefinition {
         if (! $methodDefinition->isFullyAnalyzed()) {
             $this->methods[$name] = (new MethodAnalyzer(
@@ -294,28 +326,47 @@ class ClassDefinition implements ClassDefinitionContract
             return $this->methods[$name];
         }
 
-        if (! $this->methods[$name]->referencesResolved) {
-            $methodScope = new Scope(
-                $scope->index,
-                new NodeTypesResolver,
-                new ScopeContext($this, $methodDefinition),
-                new FileNameResolver(
-                    class_exists($this->name)
-                        ? ClassReflector::make($this->name)->getNameContext()
-                        : tap(new NameContext(new Throwing), fn (NameContext $nc) => $nc->startNamespace()),
-                ),
-            );
+        $targetStaticClass = $staticClassDefinition ?? $this;
 
-            FunctionLikeAstDefinitionBuilder::resolveFunctionParameterDefaults($methodScope, $this->methods[$name]);
+        $resolvedMethodDefinition = $targetStaticClass->name === $this->name
+            ? $this->methods[$name]
+            : ($this->resolvedMethodsForStaticClass[$targetStaticClass->name][$name]
+                ??= $this->methods[$name]->cloneUnresolved());
 
-            FunctionLikeAstDefinitionBuilder::resolveFunctionReturnReferences($methodScope, $this->methods[$name]);
+        return $this->resolveMethodDefinitionReferences($resolvedMethodDefinition, $targetStaticClass, $scope);
+    }
 
-            FunctionLikeAstDefinitionBuilder::resolveFunctionExceptions($methodScope, $this->methods[$name]);
-
-            $this->methods[$name]->referencesResolved = true;
+    protected function resolveMethodDefinitionReferences(
+        FunctionLikeDefinition $methodDefinition,
+        ClassDefinition $staticClassDefinition,
+        Scope $scope,
+    ): FunctionLikeDefinition {
+        if ($methodDefinition->referencesResolved) {
+            return $methodDefinition;
         }
 
-        return $this->methods[$name];
+        $nameContextClassName = $methodDefinition->definingClassName ?? $this->name;
+
+        $methodScope = new Scope(
+            $scope->index,
+            new NodeTypesResolver,
+            new ScopeContext($staticClassDefinition, $methodDefinition),
+            new FileNameResolver(
+                class_exists($nameContextClassName)
+                    ? ClassReflector::make($nameContextClassName)->getNameContext()
+                    : tap(new NameContext(new Throwing), fn (NameContext $nc) => $nc->startNamespace()),
+            ),
+        );
+
+        FunctionLikeAstDefinitionBuilder::resolveFunctionParameterDefaults($methodScope, $methodDefinition);
+
+        FunctionLikeAstDefinitionBuilder::resolveFunctionReturnReferences($methodScope, $methodDefinition);
+
+        FunctionLikeAstDefinitionBuilder::resolveFunctionExceptions($methodScope, $methodDefinition);
+
+        $methodDefinition->referencesResolved = true;
+
+        return $methodDefinition;
     }
 
     /**

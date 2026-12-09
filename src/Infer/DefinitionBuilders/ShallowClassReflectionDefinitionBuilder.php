@@ -57,7 +57,7 @@ class ShallowClassReflectionDefinitionBuilder implements ClassDefinitionBuilder
                 ? array_merge($classTemplates->values()->all(), $parentDefinition->templateTypes)
                 : $classTemplates->values()->all(),
             properties: array_map(fn ($pd) => clone $pd, $parentDefinition?->properties ?: []),
-            methods: $parentDefinition?->methods ?: [],
+            methods: array_map(fn ($md) => $md->copyFromParent(), $parentDefinition?->methods ?: []),
             parentFqn: $parentName,
         );
         $classDefinition->propagatesTemplates($parentDefinition?->propagatesTemplates() ?? false);

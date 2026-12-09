@@ -249,3 +249,171 @@ it('handles that second weird case', function () {
         );
 });
 class Jar_JsonResourceInferenceTest extends \Illuminate\Http\Resources\Json\JsonResource {}
+
+it('keeps static binding for resource collections when overriding collection with parent::collection', function () {
+    expect(getStatementType(FirstSibling_JsonResourceInferenceTest::class.'::collection([])')->toString())
+        ->toBe(AnonymousResourceCollection::class.'<list{}, array<mixed>, '.FirstSibling_JsonResourceInferenceTest::class.'>')
+        ->and(getStatementType(OverridingParentCollection_JsonResourceInferenceTest::class.'::collection([])')->toString())
+        ->toBe(AnonymousResourceCollection::class.'<list{}, array<mixed>, '.OverridingParentCollection_JsonResourceInferenceTest::class.'>')
+        ->and(getStatementType(FirstSibling_JsonResourceInferenceTest::class.'::collection([])')->toString())
+        ->toBe(AnonymousResourceCollection::class.'<list{}, array<mixed>, '.FirstSibling_JsonResourceInferenceTest::class.'>')
+        ->and(getStatementType(SecondSibling_JsonResourceInferenceTest::class.'::collection([])')->toString())
+        ->toBe(AnonymousResourceCollection::class.'<list{}, array<mixed>, '.SecondSibling_JsonResourceInferenceTest::class.'>');
+});
+
+it('keeps static binding through multi-level parent::collection inheritance', function () {
+    expect(getStatementType(ChildOfOverridingParentCollection_JsonResourceInferenceTest::class.'::collection([])')->toString())
+        ->toBe(AnonymousResourceCollection::class.'<list{}, array<mixed>, '.ChildOfOverridingParentCollection_JsonResourceInferenceTest::class.'>');
+});
+
+it('does not poison subclasses after resolving JsonResource::collection directly', function () {
+    expect(getStatementType(\Illuminate\Http\Resources\Json\JsonResource::class.'::collection([])')->toString())
+        ->toBe(AnonymousResourceCollection::class.'<list{}, array<mixed>, '.\Illuminate\Http\Resources\Json\JsonResource::class.'>')
+        ->and(getStatementType(AfterDirectBaseCall_JsonResourceInferenceTest::class.'::collection([])')->toString())
+        ->toBe(AnonymousResourceCollection::class.'<list{}, array<mixed>, '.AfterDirectBaseCall_JsonResourceInferenceTest::class.'>')
+        ->and(getStatementType(OverridingParentCollection_JsonResourceInferenceTest::class.'::collection([])')->toString())
+        ->toBe(AnonymousResourceCollection::class.'<list{}, array<mixed>, '.OverridingParentCollection_JsonResourceInferenceTest::class.'>');
+});
+
+it('keeps static binding when overriding an AST parent static method with parent::', function () {
+    expect(getStatementType(Static_JsonResourceInferenceTest::class.'::get()')->toString())
+        ->toBe('class-string<'.Static_JsonResourceInferenceTest::class.'>')
+        ->and(getStatementType(OverridingStatic_JsonResourceInferenceTest::class.'::get()')->toString())
+        ->toBe('class-string<'.OverridingStatic_JsonResourceInferenceTest::class.'>');
+});
+
+class OverridingParentCollection_JsonResourceInferenceTest extends \Illuminate\Http\Resources\Json\JsonResource
+{
+    public static function collection($resource)
+    {
+        return parent::collection($resource);
+    }
+}
+class ChildOfOverridingParentCollection_JsonResourceInferenceTest extends OverridingParentCollection_JsonResourceInferenceTest {}
+class FirstSibling_JsonResourceInferenceTest extends \Illuminate\Http\Resources\Json\JsonResource {}
+class SecondSibling_JsonResourceInferenceTest extends \Illuminate\Http\Resources\Json\JsonResource {}
+class AfterDirectBaseCall_JsonResourceInferenceTest extends \Illuminate\Http\Resources\Json\JsonResource {}
+class OverridingStatic_JsonResourceInferenceTest extends Static_JsonResourceInferenceTest
+{
+    public static function get()
+    {
+        return parent::get();
+    }
+}
+
+it('keeps static binding for self:: forwarding calls and keeps self bound to the parent on parent:: calls', function () {
+    expect(getStatementType(ForwardingSelfChild_JsonResourceInferenceTest::class.'::viaSelf()')->toString())
+        ->toBe('class-string<'.ForwardingSelfChild_JsonResourceInferenceTest::class.'>')
+        ->and(getStatementType(ForwardingSelfChild_JsonResourceInferenceTest::class.'::viaParentSelf()')->toString())
+        ->toBe(ForwardingSelfBase_JsonResourceInferenceTest::class);
+});
+
+class ForwardingSelfBase_JsonResourceInferenceTest
+{
+    public static function get()
+    {
+        return static::class;
+    }
+
+    public static function viaSelf()
+    {
+        return self::get();
+    }
+
+    public static function makeSelf(): self
+    {
+        return new self;
+    }
+}
+class ForwardingSelfChild_JsonResourceInferenceTest extends ForwardingSelfBase_JsonResourceInferenceTest
+{
+    public static function viaParentSelf()
+    {
+        return parent::makeSelf();
+    }
+}
+
+it('keeps static binding through chained parent::collection overrides', function () {
+    expect(getStatementType(ChainedOverrideCollection_JsonResourceInferenceTest::class.'::collection([])')->toString())
+        ->toBe(AnonymousResourceCollection::class.'<list{}, array<mixed>, '.ChainedOverrideCollection_JsonResourceInferenceTest::class.'>');
+});
+
+class ChainedOverrideCollection_JsonResourceInferenceTest extends OverridingParentCollection_JsonResourceInferenceTest
+{
+    public static function collection($resource)
+    {
+        return parent::collection($resource);
+    }
+}
+
+it('preserves declaring class for inherited AST self calls regardless of call order', function () {
+    expect(getStatementType(OrderGrandChild_JsonResourceInferenceTest::class.'::callParentMakeSelf()')->toString())
+        ->toBe(OrderBase_JsonResourceInferenceTest::class)
+        ->and(getStatementType(OrderMiddle_JsonResourceInferenceTest::class.'::makeSelf()')->toString())
+        ->toBe(OrderBase_JsonResourceInferenceTest::class);
+});
+
+class OrderBase_JsonResourceInferenceTest
+{
+    public static function makeSelf()
+    {
+        return new self;
+    }
+}
+class OrderMiddle_JsonResourceInferenceTest extends OrderBase_JsonResourceInferenceTest {}
+class OrderGrandChild_JsonResourceInferenceTest extends OrderMiddle_JsonResourceInferenceTest
+{
+    public static function callParentMakeSelf()
+    {
+        return parent::makeSelf();
+    }
+}
+
+it('binds reflection static generics and inherited self return types without cross-subclass pollution', function () {
+    \Dedoc\Scramble\Scramble::infer()->configure()->buildDefinitionsUsingReflectionFor([
+        ReflectionGenericBase_JsonResourceInferenceTest::class,
+        ReflectionGenericMiddle_JsonResourceInferenceTest::class,
+    ]);
+
+    expect(getStatementType(ReflectionGenericSiblingA_JsonResourceInferenceTest::class.'::makeGeneric()')->toString())
+        ->toBe(ReflectionGenericSiblingA_JsonResourceInferenceTest::class.'<int>')
+        ->and(getStatementType(ReflectionGenericSiblingB_JsonResourceInferenceTest::class.'::makeGeneric()')->toString())
+        ->toBe(ReflectionGenericSiblingB_JsonResourceInferenceTest::class.'<int>')
+        ->and(getStatementType(ReflectionGenericSiblingA_JsonResourceInferenceTest::class.'::callParentSelf()')->toString())
+        ->toBe(ReflectionGenericBase_JsonResourceInferenceTest::class);
+});
+
+/** @template T */
+class ReflectionGenericBase_JsonResourceInferenceTest
+{
+    /** @return static<int> */
+    public static function makeGeneric(): static
+    {
+        return new static;
+    }
+
+    public static function makeSelf(): self
+    {
+        return new self;
+    }
+}
+class ReflectionGenericMiddle_JsonResourceInferenceTest extends ReflectionGenericBase_JsonResourceInferenceTest {}
+class ReflectionGenericSiblingA_JsonResourceInferenceTest extends ReflectionGenericMiddle_JsonResourceInferenceTest
+{
+    public static function makeGeneric(): static
+    {
+        return parent::makeGeneric();
+    }
+
+    public static function callParentSelf()
+    {
+        return parent::makeSelf();
+    }
+}
+class ReflectionGenericSiblingB_JsonResourceInferenceTest extends ReflectionGenericMiddle_JsonResourceInferenceTest
+{
+    public static function makeGeneric(): static
+    {
+        return parent::makeGeneric();
+    }
+}
