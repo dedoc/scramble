@@ -12,6 +12,12 @@ test('builds the definition for is_null', function () {
     expect($def->type->toString())->toBe('(mixed): boolean');
 });
 
+test('builds the definition for strtotime with false return type', function () {
+    $def = (new FunctionLikeReflectionDefinitionBuilder('strtotime'))->build();
+
+    expect($def->type->returnType->toString())->toBe('int|boolean(false)');
+});
+
 test('builds the definition for phpstan-this-out', function () {
     $def = (new FunctionLikeReflectionDefinitionBuilder(
         'updateSelfOut',
