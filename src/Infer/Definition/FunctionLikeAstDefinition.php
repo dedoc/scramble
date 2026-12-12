@@ -112,7 +112,8 @@ class FunctionLikeAstDefinition extends FunctionLikeDefinition
         if ($returnDeclarationType instanceof ObjectType
             && $returnDeclarationType->name === StaticReference::STATIC
             && $inferredReturnType instanceof Generic
-            && $inferredReturnType->name === $this->definingClassName) {
+            && $this->definingClassName
+            && is_a($inferredReturnType->name, $this->definingClassName, true)) {
             return tap($inferredReturnType->clone(), fn (Generic $type) => $type->name = StaticReference::STATIC);
         }
 

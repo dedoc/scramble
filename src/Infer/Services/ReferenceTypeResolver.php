@@ -151,9 +151,7 @@ class ReferenceTypeResolver
     {
         return (new TypeWalker)->map($type, function (Type $t) use ($staticType) {
             if ($t instanceof Generic && $staticType instanceof ObjectType && $t->name === StaticReference::STATIC) {
-                $t->name = $staticType->name;
-
-                return $t;
+                return tap(clone $t, fn (Generic $cloned) => $cloned->name = $staticType->name);
             }
 
             if ($staticType instanceof Generic && $t instanceof ObjectType && $t->name === StaticReference::SELF) {
@@ -161,9 +159,7 @@ class ReferenceTypeResolver
             }
 
             if ($staticType instanceof ObjectType && $t instanceof ObjectType && $t->name === StaticReference::SELF) {
-                $t->name = $staticType->name;
-
-                return $t;
+                return tap(clone $t, fn (ObjectType $cloned) => $cloned->name = $staticType->name);
             }
 
             return $t instanceof ObjectType && $t->name === StaticReference::STATIC ? $staticType : $t;
@@ -351,13 +347,38 @@ class ReferenceTypeResolver
             return new UnknownType;
         }
 
-        if (! $methodDefinition = $calleeDefinition->getMethodDefinition($type->methodName, $scope)) {
+        $staticClassDefinition = in_array($type->callee, [StaticReference::PARENT, StaticReference::SELF], true)
+            ? $scope->context->classDefinition
+            : null;
+
+        $methodDefinition = $staticClassDefinition && $staticClassDefinition->name !== $calleeDefinition->name
+            ? $calleeDefinition->getMethodDefinitionForStaticClass($type->methodName, $staticClassDefinition, $scope)
+            : $calleeDefinition->getMethodDefinition($type->methodName, $scope);
+
+        if (! $methodDefinition) {
             return new NeverType;
         }
 
+        $result = $this->getFunctionCallResult($methodDefinition, $arguments);
+
+        if ($staticClassDefinition && $staticClassDefinition->name !== $calleeDefinition->name) {
+            $selfClassName = $methodDefinition->definingClassName ?: $calleeDefinition->name;
+
+            $result = (new TypeWalker)->map(
+                $result,
+                function (Type $t) use ($selfClassName) {
+                    if ($t instanceof ObjectType && $t->name === StaticReference::SELF) {
+                        return tap(clone $t, fn (ObjectType $cloned) => $cloned->name = $selfClassName);
+                    }
+
+                    return $t;
+                },
+            );
+        }
+
         return $this->finalizeStatic(
-            $this->getFunctionCallResult($methodDefinition, $arguments),
-            new ObjectType($contextualClassName), // @todo Generic can be here.
+            $result,
+            new ObjectType($staticClassDefinition ? $staticClassDefinition->name : $contextualClassName), // @todo Generic can be here.
         );
     }
 

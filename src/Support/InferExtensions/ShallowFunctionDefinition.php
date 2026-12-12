@@ -26,9 +26,6 @@ class ShallowFunctionDefinition extends FunctionLikeDefinition
 
     public function copyFromParent(): self
     {
-        $copy = clone $this;
-        $copy->type = $copy->type->clone();
-
-        return $copy;
+        return $this->cloneUnresolved();
     }
 }
