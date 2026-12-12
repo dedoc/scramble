@@ -55,9 +55,17 @@ jobs:
           echo "::add-matcher::${{ runner.tool_cache }}/php.json"
           echo "::add-matcher::${{ runner.tool_cache }}/phpunit.json"
 
+      - name: Allow Laravel 10 and Carbon 2 for compatibility tests while keeping audit reports
+        if: matrix.laravel == '10.*'
+        run: |
+          composer config --json policy.advisories.ignore '{
+            "laravel/framework": {"constraint": "10.*", "on-audit": false},
+            "nesbot/carbon": {"constraint": "2.*", "on-audit": false}
+          }'
+
       - name: Install dependencies
         run: |
-          composer remove --dev larastan/larastan phpstan/extension-installer phpstan/phpstan-deprecation-rules phpstan/phpstan-phpunit
+          composer remove --dev --no-update larastan/larastan phpstan/extension-installer phpstan/phpstan-deprecation-rules phpstan/phpstan-phpunit
           composer config --no-plugins allow-plugins.pestphp/pest-plugin true
           composer require "laravel/framework:${{ matrix.laravel }}" "phpstan/phpdoc-parser:${{ matrix.phpdoc-parser }}" "orchestra/testbench:${{ matrix.testbench }}" --no-interaction --no-update
           composer update --${{ matrix.stability }} --prefer-dist --no-interaction
