@@ -3,14 +3,21 @@
 namespace Dedoc\Scramble\Infer\Definition;
 
 use Dedoc\Scramble\Infer\DefinitionBuilders\SelfOutTypeBuilder;
+use Dedoc\Scramble\Infer\Scope\Scope;
+use Dedoc\Scramble\Infer\Services\ReferenceTypeResolver;
 use Dedoc\Scramble\Support\Type\FunctionType;
 use Dedoc\Scramble\Support\Type\Generic;
 use Dedoc\Scramble\Support\Type\Type;
 
 class FunctionLikeDefinition
 {
+    private ?Scope $scope = null;
+
+    private ?Type $resolvedReturnType = null;
+
     public bool $isFullyAnalyzed = false;
 
+    /** Whether parameter defaults and exceptions have been resolved. */
     public bool $referencesResolved = false;
 
     public ?Generic $selfOutType;
@@ -43,9 +50,27 @@ class FunctionLikeDefinition
         return $this->selfOutType ??= $this->selfOutTypeBuilder?->build();
     }
 
+    public function setScope(Scope $scope): static
+    {
+        $this->scope = $scope;
+        $this->resolvedReturnType = null;
+
+        return $this;
+    }
+
+    public function getScope(): ?Scope
+    {
+        return $this->scope;
+    }
+
     public function getReturnType(): Type
     {
-        return $this->type->getReturnType();
+        if (! $this->scope) {
+            return $this->type->getReturnType();
+        }
+
+        return $this->resolvedReturnType ??= ReferenceTypeResolver::getInstance()
+            ->resolve($this->scope, $this->type->getReturnType());
     }
 
     /** @return Type[] */
@@ -54,14 +79,14 @@ class FunctionLikeDefinition
         return $this->type->exceptions;
     }
 
-    /**
-     * When analyzing parent classes, function like definitions are "copied" from parent class. When function
-     * like is sourced from AST, we don't want to make a deep clone to save some memory (is the difference really makes sense?)
-     * as the definition will be re-build to the specifics of a given class. However, other types of fn definitions
-     * may override this method and do a deeper cloning (or cloning at all!).
-     */
     public function copyFromParent(): self
     {
-        return $this;
+        $copy = clone $this;
+        $copy->type = $this->type->clone();
+        $copy->scope = null;
+        $copy->resolvedReturnType = null;
+        $copy->referencesResolved = false;
+
+        return $copy;
     }
 }

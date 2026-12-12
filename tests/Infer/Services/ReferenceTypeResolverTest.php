@@ -96,7 +96,7 @@ it('infers new calls on parent class', function (string $method, string $expecte
     $methodDef = $this->classAnalyzer
         ->analyze(\Dedoc\Scramble\Tests\Infer\Services\StaticCallsClasses\Foo::class)
         ->getMethodDefinition($method);
-    expect($methodDef->type->getReturnType()->toString())->toBe($expectedType);
+    expect($methodDef->getReturnType()->toString())->toBe($expectedType);
 })->with([
     ['newSelfCall', 'Dedoc\Scramble\Tests\Infer\Services\StaticCallsClasses\Foo'],
     ['newStaticCall', 'Dedoc\Scramble\Tests\Infer\Services\StaticCallsClasses\Foo'],
@@ -106,7 +106,7 @@ it('infers new calls on child class', function (string $method, string $expected
     $methodDef = $this->classAnalyzer
         ->analyze(\Dedoc\Scramble\Tests\Infer\Services\StaticCallsClasses\Bar::class)
         ->getMethodDefinition($method);
-    expect($methodDef->type->getReturnType()->toString())->toBe($expectedType);
+    expect($methodDef->getReturnType()->toString())->toBe($expectedType);
 })->with([
     ['newSelfCall', 'Dedoc\Scramble\Tests\Infer\Services\StaticCallsClasses\Foo'],
     ['newStaticCall', 'Dedoc\Scramble\Tests\Infer\Services\StaticCallsClasses\Bar<string(foo)>'],
@@ -447,7 +447,7 @@ it('infers static method calls on parent class', function (string $method, strin
     $methodDef = $this->classAnalyzer
         ->analyze(\Dedoc\Scramble\Tests\Infer\Services\StaticCallsClasses\Foo::class)
         ->getMethodDefinition($method);
-    expect($methodDef->type->getReturnType()->toString())->toBe($expectedType);
+    expect($methodDef->getReturnType()->toString())->toBe($expectedType);
 })->with([
     ['selfMethodCall', 'string(foo)'],
     ['staticMethodCall', 'string(foo)'],
@@ -457,7 +457,7 @@ it('infers static method calls on child class', function (string $method, string
     $methodDef = $this->classAnalyzer
         ->analyze(\Dedoc\Scramble\Tests\Infer\Services\StaticCallsClasses\Bar::class)
         ->getMethodDefinition($method);
-    expect($methodDef->type->getReturnType()->toString())->toBe($expectedType);
+    expect($methodDef->getReturnType()->toString())->toBe($expectedType);
 })->with([
     ['selfMethodCall', 'string(foo)'],
     ['staticMethodCall', 'string(bar)'],
@@ -468,7 +468,7 @@ it('infers static class fetch on parent', function (string $method, string $expe
     $methodDef = $this->classAnalyzer
         ->analyze(\Dedoc\Scramble\Tests\Infer\Services\StaticCallsClasses\Foo::class)
         ->getMethodDefinition($method);
-    expect($methodDef->type->getReturnType()->toString())->toBe($expectedType);
+    expect($methodDef->getReturnType()->toString())->toBe($expectedType);
 })->with([
     ['staticClassFetch', 'class-string<Dedoc\Scramble\Tests\Infer\Services\StaticCallsClasses\Foo>'],
 ]);
@@ -477,7 +477,7 @@ it('infers static class fetch on child', function (string $method, string $expec
     $methodDef = $this->classAnalyzer
         ->analyze(\Dedoc\Scramble\Tests\Infer\Services\StaticCallsClasses\Bar::class)
         ->getMethodDefinition($method);
-    expect($methodDef->type->getReturnType()->toString())->toBe($expectedType);
+    expect($methodDef->getReturnType()->toString())->toBe($expectedType);
 })->with([
     ['staticClassFetch', 'class-string<Dedoc\Scramble\Tests\Infer\Services\StaticCallsClasses\Bar>'],
 ]);
@@ -486,7 +486,7 @@ it('infers static class fetch on child when called from outside', function (stri
     $methodDef = $this->classAnalyzer
         ->analyze(CallRef_ReferenceTypeResolverTest::class)
         ->getMethodDefinition($method);
-    expect($methodDef->type->getReturnType()->toString())->toBe($expectedType);
+    expect($methodDef->getReturnType()->toString())->toBe($expectedType);
 })->with([
     ['baz', 'class-string<Dedoc\Scramble\Tests\Infer\Services\StaticCallsClasses\Bar>'],
 ]);

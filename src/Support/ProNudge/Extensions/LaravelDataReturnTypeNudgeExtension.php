@@ -21,7 +21,7 @@ class LaravelDataReturnTypeNudgeExtension implements OperationTransformer
 
     public function handle(Operation $operation, RouteInfo $routeInfo): void
     {
-        $returnType = $routeInfo->getActionType()?->getReturnType();
+        $returnType = $routeInfo->getActionDefinition()?->getReturnType();
 
         if (! $returnType) {
             return;

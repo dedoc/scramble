@@ -16,19 +16,15 @@ class MethodAnalyzer
         private ClassDefinition $classDefinition,
     ) {}
 
-    public function analyze(FunctionLikeDefinition $methodDefinition, array $indexBuilders = [], bool $withSideEffects = false)
+    public function analyze(FunctionLikeDefinition $methodDefinition, array $indexBuilders = [], bool $withSideEffects = false): FunctionLikeDefinition
     {
-        try {
-            $node = $this->getClassReflector()->getMethod($methodDefinition->type->name)->getAstNode();
-        } catch (\ReflectionException) {
-            return null;
-        }
+        $node = $this->getClassReflector()->getMethod($methodDefinition->type->name)->getAstNode();
 
         if (! $node) {
             return $methodDefinition;
         }
 
-        return $this->classDefinition->methods[$methodDefinition->type->name] = (new FunctionLikeAstDefinitionBuilder(
+        $definition = (new FunctionLikeAstDefinitionBuilder(
             $methodDefinition->type->name,
             $node,
             $this->index,
@@ -40,6 +36,10 @@ class MethodAnalyzer
                 ? $this->index->getClassDefinition($methodDefinition->definingClassName)
                 : null,
         ))->build();
+
+        $definition->definingClassName = $methodDefinition->definingClassName ?? $definition->definingClassName;
+
+        return $this->classDefinition->methods[$methodDefinition->type->name] = $definition;
     }
 
     private function getClassReflector(): ClassReflector

@@ -28,7 +28,7 @@ class JsonApiResourceParametersExtractor implements ParameterExtractor
 
     public function handle(RouteInfo $routeInfo, array $parameterExtractionResults): array
     {
-        if (! $returnType = $routeInfo->getActionType()?->getReturnType()) {
+        if (! $returnType = $routeInfo->getActionDefinition()?->getReturnType()) {
             return $parameterExtractionResults;
         }
 

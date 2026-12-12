@@ -38,7 +38,7 @@ class LazyClassReflectionDefinitionBuilder implements ClassDefinitionBuilder
             name: $this->reflection->name,
             templateTypes: $parentDefinition->templateTypes,
             properties: array_map(fn ($pd) => clone $pd, $parentDefinition->properties ?: []),
-            methods: $parentDefinition->methods ?: [],
+            methods: $parentDefinition->copyMethodsForChild(),
             parentFqn: $parentName ?? null,
         );
 

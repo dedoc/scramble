@@ -3,11 +3,9 @@
 use Dedoc\Scramble\Infer\Analyzer\ClassAnalyzer;
 use Dedoc\Scramble\Infer\Scope\GlobalScope;
 use Dedoc\Scramble\Infer\Scope\Index;
-use Dedoc\Scramble\Infer\Scope\NodeTypesResolver;
-use Dedoc\Scramble\Infer\Scope\Scope;
-use Dedoc\Scramble\Infer\Scope\ScopeContext;
 use Dedoc\Scramble\Infer\Services\ReferenceTypeResolver;
 use Dedoc\Scramble\Support\Type\KeyedArrayType;
+use Dedoc\Scramble\Support\Type\Reference\MethodCallReferenceType;
 use Dedoc\Scramble\Tests\Infer\stubs\Child;
 use Dedoc\Scramble\Tests\Infer\stubs\ChildParentSetterCalls;
 use Dedoc\Scramble\Tests\Infer\stubs\ChildPromotion;
@@ -16,19 +14,16 @@ use Dedoc\Scramble\Tests\Infer\stubs\Foo;
 use Dedoc\Scramble\Tests\Infer\stubs\FooWithDefaultProperties;
 
 beforeEach(function () {
-    $this->index = app(Index::class);
-
-    $this->classAnalyzer = new ClassAnalyzer($this->index);
-
-    $this->resolver = new ReferenceTypeResolver($this->index);
+    $this->classAnalyzer = new ClassAnalyzer(app(Index::class));
 });
 
-it('resolves function return type after explicitly requested', function () {
-    $fooDef = $this->classAnalyzer
-        ->analyze(Foo::class)
-        ->getMethodDefinition('bar');
+it('resolves a method call only when its return type is requested', function () {
+    $class = $this->classAnalyzer->analyze(Foo::class);
+    $bar = $class->getMethodDefinition('bar');
 
-    expect($fooDef->type->getReturnType()->toString())->toBe('int(243)');
+    expect($class->getMethodDefinitionWithoutAnalysis('foo')->isFullyAnalyzed())->toBeFalse()
+        ->and($bar->getReturnType()->toString())->toBe('int(243)')
+        ->and($bar->type->getReturnType())->toBeInstanceOf(MethodCallReferenceType::class);
 });
 
 it('resolves fully qualified names', function () {
@@ -36,7 +31,7 @@ it('resolves fully qualified names', function () {
         ->analyze(Foo::class)
         ->getMethodDefinition('fqn');
 
-    expect($fqnDef->type->getReturnType()->toString())->toBe('class-string<'.Foo::class.'>');
+    expect($fqnDef->getReturnType()->toString())->toBe('class-string<'.Foo::class.'>');
 });
 
 it('describes constructor arguments assignments as self out type on constructor', function () {
@@ -387,18 +382,6 @@ class Playground_ClassAnalyzerTest
         $this->foo = 12;
     }
 }
-
-it('resolves pending returns lazily', function () {
-    $classDefinition = $this->classAnalyzer->analyze(Foo::class);
-
-    $barDef = $classDefinition->getMethodDefinition('bar');
-    $barReturnType = $this->resolver->resolve(
-        new Scope($this->index, new NodeTypesResolver, new ScopeContext($classDefinition), new \Dedoc\Scramble\Infer\Services\FileNameResolver(new \PhpParser\NameContext(new \PhpParser\ErrorHandler\Throwing))),
-        $barDef->type->getReturnType(),
-    );
-
-    expect($barReturnType->toString())->toBe('int(243)');
-});
 
 it('preserves comments in property defaults', function () {
     $classDef = $this->classAnalyzer->analyze(FooWithDefaultProperties::class);

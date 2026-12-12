@@ -59,6 +59,12 @@ class ClassDefinition implements ClassDefinitionContract
         public ?string $parentFqn = null,
     ) {}
 
+    /** @return array<string, FunctionLikeDefinition> */
+    public function copyMethodsForChild(): array
+    {
+        return array_map(fn (FunctionLikeDefinition $method) => $method->copyFromParent(), $this->methods);
+    }
+
     public function propagatesTemplates(?bool $propagatesTemplates = null): bool
     {
         if ($propagatesTemplates === null) {
@@ -161,11 +167,27 @@ class ClassDefinition implements ClassDefinitionContract
      */
     public function getMethodDefinition(string $name, Scope $scope = new GlobalScope, array $indexBuilders = [], bool $withSideEffects = false): ?FunctionLikeDefinition
     {
-        if (! $methodDefinition = $this->lazilyLoadMethodDefinition($name)) {
-            return $this->getFunctionLikeDefinitionBuiltFromReflection($name);
+        $method = $this->lazilyLoadMethodDefinition($name) ?? $this->getFunctionLikeDefinitionBuiltFromReflection($name);
+
+        if (! $method) {
+            return null;
         }
 
-        return $this->getFunctionLikeDefinitionBuiltFromAst($methodDefinition, $name, $scope, $indexBuilders, $withSideEffects);
+        // No worries here, methods built from a reflection are returning `true`
+        // for $method->isFullyAnalyzed() so never fall into AST analysis
+        if (! $method->isFullyAnalyzed()) {
+            $method = (new MethodAnalyzer($scope->index, $this))->analyze($method, $indexBuilders, $withSideEffects);
+        }
+
+        $methodScope = $this->ensureMethodScope($method, $scope);
+
+        if (! $method->referencesResolved) {
+            FunctionLikeAstDefinitionBuilder::resolveFunctionParameterDefaults($methodScope, $method);
+            FunctionLikeAstDefinitionBuilder::resolveFunctionExceptions($methodScope, $method);
+            $method->referencesResolved = true;
+        }
+
+        return $method;
     }
 
     protected function isMethodDefinedInNonAstAnalyzableTrait(string $name): bool
@@ -273,49 +295,25 @@ class ClassDefinition implements ClassDefinitionContract
         return $this->methods[$name] = $definition;
     }
 
-    /**
-     * @param  IndexBuilder<array<string, mixed>>[]  $indexBuilders
-     */
-    protected function getFunctionLikeDefinitionBuiltFromAst(
-        FunctionLikeDefinition $methodDefinition,
-        string $name,
-        Scope $scope = new GlobalScope,
-        array $indexBuilders = [],
-        bool $withSideEffects = false,
-    ): ?FunctionLikeDefinition {
-        if (! $methodDefinition->isFullyAnalyzed()) {
-            $this->methods[$name] = (new MethodAnalyzer(
-                $scope->index,
-                $this,
-            ))->analyze($methodDefinition, $indexBuilders, $withSideEffects);
+    protected function ensureMethodScope(FunctionLikeDefinition $method, Scope $scope): Scope
+    {
+        if ($methodScope = $method->getScope()) {
+            return $methodScope;
         }
 
-        if (! $this->methods[$name]) { // @phpstan-ignore booleanNot.alwaysFalse
-            return $this->methods[$name];
-        }
+        $methodScope = new Scope(
+            $scope->index,
+            new NodeTypesResolver,
+            new ScopeContext($this, $method),
+            new FileNameResolver(
+                class_exists($this->name)
+                    ? ClassReflector::make($this->name)->getNameContext()
+                    : tap(new NameContext(new Throwing), fn (NameContext $nc) => $nc->startNamespace()),
+            ),
+        );
+        $method->setScope($methodScope);
 
-        if (! $this->methods[$name]->referencesResolved) {
-            $methodScope = new Scope(
-                $scope->index,
-                new NodeTypesResolver,
-                new ScopeContext($this, $methodDefinition),
-                new FileNameResolver(
-                    class_exists($this->name)
-                        ? ClassReflector::make($this->name)->getNameContext()
-                        : tap(new NameContext(new Throwing), fn (NameContext $nc) => $nc->startNamespace()),
-                ),
-            );
-
-            FunctionLikeAstDefinitionBuilder::resolveFunctionParameterDefaults($methodScope, $this->methods[$name]);
-
-            FunctionLikeAstDefinitionBuilder::resolveFunctionReturnReferences($methodScope, $this->methods[$name]);
-
-            FunctionLikeAstDefinitionBuilder::resolveFunctionExceptions($methodScope, $this->methods[$name]);
-
-            $this->methods[$name]->referencesResolved = true;
-        }
-
-        return $this->methods[$name];
+        return $methodScope;
     }
 
     /**

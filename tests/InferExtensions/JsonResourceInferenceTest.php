@@ -121,7 +121,7 @@ it('gives me understanding', function () {
 
     $md = $cd->getMethod('toArray');
 
-    expect($md->type->getReturnType()->toString())->toBe('array<TCollects>');
+    expect($md->getReturnType()->toString())->toBe('array<TCollects>');
 });
 class ParentToArrayCollection_JsonResourceInferenceTest extends \Illuminate\Http\Resources\Json\ResourceCollection
 {
@@ -212,8 +212,8 @@ it('handles that weird case', function () {
     $cd = $c->getMethodDefinition('get');
     $bd = $b->getMethodDefinition('get');
 
-    $rt1 = $cd->type->getReturnType();
-    $rt2 = $bd->type->getReturnType();
+    $rt1 = $cd->getReturnType();
+    $rt2 = $bd->getReturnType();
 
     expect($rt1->toString())->toBe('class-string<'.CarFooAnonCollectionTap_JsonResourceInferenceTest::class.'>')
         ->and($rt2->toString())->toBe('class-string<'.BaloobooFooAnonCollectionTap_JsonResourceInferenceTest::class.'>');
@@ -228,6 +228,23 @@ class Static_JsonResourceInferenceTest
 class BaloobooFooAnonCollectionTap_JsonResourceInferenceTest extends Static_JsonResourceInferenceTest {}
 class CarFooAnonCollectionTap_JsonResourceInferenceTest extends Static_JsonResourceInferenceTest {}
 
+it('resolves inherited collection references independently of the base resource', function () {
+    $index = app(Index::class);
+    $base = $index->getClass(JsonResource::class);
+    $baseReturnType = $base->getMethodDefinition('collection')->getReturnType();
+
+    expect($baseReturnType->toString())
+        ->toBe(AnonymousResourceCollection::class.'<TResource1, array<mixed>, '.JsonResource::class.'>');
+
+    $resource = $index->getClass(Bar_JsonResourceInferenceTest::class);
+    $child = $resource->getMethodDefinition('collection');
+
+    expect($child->getReturnType()->toString())
+        ->toBe(AnonymousResourceCollection::class.'<TResource1, array<mixed>, '.Bar_JsonResourceInferenceTest::class.'>')
+        ->and($resource->getMethodDefinition('collection'))->toBe($child)
+        ->and($base->getMethodDefinition('collection')->getReturnType())->toBe($baseReturnType);
+});
+
 it('handles that second weird case', function () {
     $ca = new ClassAnalyzer($index = app(Index::class));
 
@@ -237,8 +254,8 @@ it('handles that second weird case', function () {
     $bget = $b->getMethodDefinition('collection');
     $jget = $j->getMethodDefinition('collection');
 
-    $bgetret = $bget->type->getReturnType();
-    $jgetret = $jget->type->getReturnType();
+    $bgetret = $bget->getReturnType();
+    $jgetret = $jget->getReturnType();
 
     expect($bgetret->toString())
         ->toBe(

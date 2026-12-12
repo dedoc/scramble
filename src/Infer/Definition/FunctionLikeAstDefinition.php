@@ -18,8 +18,6 @@ class FunctionLikeAstDefinition extends FunctionLikeDefinition
 {
     private ?FunctionLikeDefinition $declarationDefinition = null;
 
-    private ?Scope $scope = null;
-
     private ?FunctionLike $astNode = null;
 
     private ?Nodes $flowContainer = null;
@@ -55,23 +53,15 @@ class FunctionLikeAstDefinition extends FunctionLikeDefinition
         return $this->astNode;
     }
 
-    public function setScope(Scope $scope): self
+    public function copyFromParent(): self
     {
-        $this->scope = $scope;
-
+        // Inherited AST methods are analyzed again in the child class.
         return $this;
     }
 
     public function getScope(): Scope
     {
-        if (! $this->scope) {
-            /**
-             * @see \Dedoc\Scramble\Infer\DefinitionBuilders\FunctionLikeAstDefinitionBuilder
-             */
-            throw new \LogicException('Scope must be set before accessing it on FunctionLikeAstDefinition');
-        }
-
-        return $this->scope;
+        return parent::getScope() ?? throw new \LogicException('Scope must be set before accessing it on FunctionLikeAstDefinition');
     }
 
     public function getFlowContainer(): Nodes
@@ -94,12 +84,12 @@ class FunctionLikeAstDefinition extends FunctionLikeDefinition
 
     public function getInferredReturnType(): Type
     {
-        return $this->type->getReturnType();
+        return parent::getReturnType();
     }
 
     public function getReturnType(): Type
     {
-        $inferredReturnType = $this->type->getReturnType();
+        $inferredReturnType = $this->getInferredReturnType();
 
         if ($inferredReturnType->getAttribute('fromScrambleReturn') === true) {
             return $inferredReturnType;
@@ -112,7 +102,7 @@ class FunctionLikeAstDefinition extends FunctionLikeDefinition
         if ($returnDeclarationType instanceof ObjectType
             && $returnDeclarationType->name === StaticReference::STATIC
             && $inferredReturnType instanceof Generic
-            && $inferredReturnType->name === $this->definingClassName) {
+            && $inferredReturnType->name === $this->getScope()->context->classDefinition?->name) {
             return tap($inferredReturnType->clone(), fn (Generic $type) => $type->name = StaticReference::STATIC);
         }
 
