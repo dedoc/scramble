@@ -25,11 +25,6 @@ class ThrowHandler
             return;
         }
 
-        $fnDefinition = $scope->functionDefinition();
-
-        $fnDefinition->type->exceptions = [
-            ...$fnDefinition->type->exceptions,
-            $exceptionType,
-        ];
+        $scope->functionDefinition()->type->exceptions[] = $exceptionType;
     }
 }

@@ -16,9 +16,9 @@ it('analyzes exceptions annotations on method call', function (string $class) {
             withSideEffects: true,
         );
 
-    expect($definition->type->exceptions)
+    expect($definition->getExceptionTypes())
         ->toHaveCount(1)
-        ->and($definition->type->exceptions[0]->name)
+        ->and($definition->getExceptionTypes()[0]->name)
         ->toBe(HttpException::class);
 })->with([
     [MethodCall_MethodAnalyzerTest::class],

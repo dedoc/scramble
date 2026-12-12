@@ -60,7 +60,7 @@ class ResponseExtension extends OperationExtension
 
         $responses = collect($returnTypes)
             ->map(fn (Type $returnType) => $this->applyResponseTypeModifyingAttributes($returnType, $routeInfo))
-            ->merge($routeInfo->getActionType()->exceptions ?? [])
+            ->merge($routeInfo->getActionDefinition()?->getExceptionTypes() ?? [])
             ->map(function (Type $type) use ($routeInfo) {
                 /*
                  * Any inline comments on the entire response type that are not originating in the controller,

@@ -210,7 +210,7 @@ class FunctionLikeAstDefinitionBuilder implements FunctionLikeDefinitionBuilder
         }
 
         $methodDefinition->type->exceptions = array_merge(
-            $methodDefinition->type->exceptions,
+            $methodDefinition->getExceptionTypes(),
             $exceptions,
         );
     }
@@ -272,7 +272,7 @@ class FunctionLikeAstDefinitionBuilder implements FunctionLikeDefinitionBuilder
 
     private function applySideEffectsFromCall(SideEffectCallEvent $event): void
     {
-        foreach ($event->calledDefinition->type->exceptions as $exception) {
+        foreach ($event->calledDefinition->getExceptionTypes() as $exception) {
             $event->definition->type->exceptions[] = $exception;
         }
 
@@ -345,14 +345,12 @@ class FunctionLikeAstDefinitionBuilder implements FunctionLikeDefinitionBuilder
 
     public static function resolveFunctionExceptions(Scope $scope, FunctionLikeDefinition $functionLikeDefinition): void
     {
-        $functionType = $functionLikeDefinition->type;
-
-        foreach ($functionType->exceptions as $i => $exceptionType) {
+        foreach ($functionLikeDefinition->getExceptionTypes() as $i => $exceptionType) {
             $exception = (new ReferenceTypeResolver($scope->index))->resolve($scope, $exceptionType);
             if (! $exception instanceof ObjectType) {
                 continue;
             }
-            $functionType->exceptions[$i] = $exception;
+            $functionLikeDefinition->type->exceptions[$i] = $exception;
         }
     }
 

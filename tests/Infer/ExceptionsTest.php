@@ -19,8 +19,8 @@ function foo () {
 EOD)->getFunctionDefinition('foo');
 
     expect($type)->not()->toBeNull()
-        ->and($type->type->exceptions)->toHaveCount(1)
-        ->and($type->type->exceptions[0]->name)->toBe(Exception::class);
+        ->and($type->getExceptionTypes())->toHaveCount(1)
+        ->and($type->getExceptionTypes()[0]->name)->toBe(Exception::class);
 });
 
 it('infers exceptions using expression exception extensions', function () {
@@ -42,6 +42,6 @@ EOD, [
     ])->getFunctionDefinition('foo');
 
     expect($type)->not()->toBeNull()
-        ->and($type->type->exceptions)->toHaveCount(1)
-        ->and($type->type->exceptions[0]->name)->toBe(Exception::class);
+        ->and($type->getExceptionTypes())->toHaveCount(1)
+        ->and($type->getExceptionTypes()[0]->name)->toBe(Exception::class);
 });

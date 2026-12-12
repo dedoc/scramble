@@ -37,7 +37,7 @@ class PhpDocHandler
             $scope->getType($node->expr)->setAttribute('docNode', $parsedPhpDoc);
         }
 
-        if ($node instanceof Node\Stmt\ClassMethod && ($methodType = $scope->functionDefinition()?->type)) {
+        if ($node instanceof Node\Stmt\ClassMethod && ($definition = $scope->functionDefinition())) {
             $thrownExceptions = collect($parsedPhpDoc->getThrowsTagValues())
                 ->flatMap(function (ThrowsTagValueNode $t) {
                     $type = PhpDocTypeHelper::toType($t->type);
@@ -49,8 +49,8 @@ class PhpDocHandler
                     return [$type];
                 });
 
-            $methodType->exceptions = [
-                ...$methodType->exceptions,
+            $definition->type->exceptions = [
+                ...$definition->getExceptionTypes(),
                 ...$thrownExceptions,
             ];
         }

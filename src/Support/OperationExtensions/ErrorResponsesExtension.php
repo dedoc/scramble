@@ -3,10 +3,10 @@
 namespace Dedoc\Scramble\Support\OperationExtensions;
 
 use Dedoc\Scramble\Extensions\OperationExtension;
+use Dedoc\Scramble\Infer\Definition\FunctionLikeDefinition;
 use Dedoc\Scramble\Support\Generator\Operation;
 use Dedoc\Scramble\Support\Generator\Parameter;
 use Dedoc\Scramble\Support\RouteInfo;
-use Dedoc\Scramble\Support\Type\FunctionType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralBooleanType;
 use Dedoc\Scramble\Support\Type\ObjectType;
 use Dedoc\Scramble\Support\Type\TemplateType;
@@ -30,18 +30,18 @@ class ErrorResponsesExtension extends OperationExtension
 {
     public function handle(Operation $operation, RouteInfo $routeInfo)
     {
-        if (! $methodType = $routeInfo->getActionType()) {
+        if (! $definition = $routeInfo->getActionDefinition()) {
             return;
         }
 
-        $this->attachNotFoundException($operation, $methodType);
-        $this->attachAuthorizationException($routeInfo, $methodType);
-        $this->attachAuthenticationException($routeInfo, $methodType);
-        $this->attachThrottleException($routeInfo, $methodType);
-        $this->attachCustomRequestExceptions($methodType);
+        $this->attachNotFoundException($operation, $definition);
+        $this->attachAuthorizationException($routeInfo, $definition);
+        $this->attachAuthenticationException($routeInfo, $definition);
+        $this->attachThrottleException($routeInfo, $definition);
+        $this->attachCustomRequestExceptions($definition);
     }
 
-    private function attachNotFoundException(Operation $operation, FunctionType $methodType)
+    private function attachNotFoundException(Operation $operation, FunctionLikeDefinition $definition)
     {
         $hasModelParams = collect($operation->parameters)
             ->contains(function (Parameter $parameter) {
@@ -53,29 +53,23 @@ class ErrorResponsesExtension extends OperationExtension
             return;
         }
 
-        $methodType->exceptions = [
-            ...$methodType->exceptions,
-            new ObjectType(ModelNotFoundException::class),
-        ];
+        $definition->type->exceptions[] = new ObjectType(ModelNotFoundException::class);
     }
 
-    private function attachAuthorizationException(RouteInfo $routeInfo, FunctionType $methodType)
+    private function attachAuthorizationException(RouteInfo $routeInfo, FunctionLikeDefinition $definition)
     {
         if (! collect($routeInfo->route->gatherMiddleware())->contains(fn ($m) => is_string($m) && Str::startsWith($m, ['can:', Authorize::class.':']))) {
             return;
         }
 
-        if (collect($methodType->exceptions)->contains(fn (Type $e) => $e->isInstanceOf(AuthorizationException::class))) {
+        if (collect($definition->getExceptionTypes())->contains(fn (Type $e) => $e->isInstanceOf(AuthorizationException::class))) {
             return;
         }
 
-        $methodType->exceptions = [
-            ...$methodType->exceptions,
-            new ObjectType(AuthorizationException::class),
-        ];
+        $definition->type->exceptions[] = new ObjectType(AuthorizationException::class);
     }
 
-    private function attachAuthenticationException(RouteInfo $routeInfo, FunctionType $methodType)
+    private function attachAuthenticationException(RouteInfo $routeInfo, FunctionLikeDefinition $definition)
     {
         if (count($routeInfo->phpDoc()->getTagsByName('@unauthenticated'))) {
             return;
@@ -87,17 +81,14 @@ class ErrorResponsesExtension extends OperationExtension
             return;
         }
 
-        if (collect($methodType->exceptions)->contains(fn (Type $e) => $e->isInstanceOf(AuthenticationException::class))) {
+        if (collect($definition->getExceptionTypes())->contains(fn (Type $e) => $e->isInstanceOf(AuthenticationException::class))) {
             return;
         }
 
-        $methodType->exceptions = [
-            ...$methodType->exceptions,
-            new ObjectType(AuthenticationException::class),
-        ];
+        $definition->type->exceptions[] = new ObjectType(AuthenticationException::class);
     }
 
-    private function attachThrottleException(RouteInfo $routeInfo, FunctionType $methodType)
+    private function attachThrottleException(RouteInfo $routeInfo, FunctionLikeDefinition $definition)
     {
         $isThrottleMiddleware = fn ($m) => is_string($m) && (in_array($m, ['throttle', ThrottleRequests::class]) || Str::startsWith($m, ['throttle:', ThrottleRequests::class.':']));
 
@@ -105,19 +96,16 @@ class ErrorResponsesExtension extends OperationExtension
             return;
         }
 
-        if (collect($methodType->exceptions)->contains(fn (Type $e) => $e->isInstanceOf(ThrottleRequestsException::class))) {
+        if (collect($definition->getExceptionTypes())->contains(fn (Type $e) => $e->isInstanceOf(ThrottleRequestsException::class))) {
             return;
         }
 
-        $methodType->exceptions = [
-            ...$methodType->exceptions,
-            new ObjectType(ThrottleRequestsException::class),
-        ];
+        $definition->type->exceptions[] = new ObjectType(ThrottleRequestsException::class);
     }
 
-    private function attachCustomRequestExceptions(FunctionType $methodType)
+    private function attachCustomRequestExceptions(FunctionLikeDefinition $definition)
     {
-        if (! $formRequest = collect($methodType->arguments)->first(fn (Type $arg) => $arg->isInstanceOf(FormRequest::class))) {
+        if (! $formRequest = collect($definition->type->arguments)->first(fn (Type $arg) => $arg->isInstanceOf(FormRequest::class))) {
             return;
         }
 
@@ -135,10 +123,7 @@ class ErrorResponsesExtension extends OperationExtension
             $formRequest->hasMethodDefinition('rules')
             || $formRequest->hasMethodDefinition('after')
         ) {
-            $methodType->exceptions = [
-                ...$methodType->exceptions,
-                new ObjectType(ValidationException::class),
-            ];
+            $definition->type->exceptions[] = new ObjectType(ValidationException::class);
         }
 
         if ($formRequest->hasMethodDefinition('authorize')) {
@@ -147,10 +132,7 @@ class ErrorResponsesExtension extends OperationExtension
                 (! $authorizeReturnType instanceof LiteralBooleanType)
                 || $authorizeReturnType->value !== true
             ) {
-                $methodType->exceptions = [
-                    ...$methodType->exceptions,
-                    new ObjectType(AuthorizationException::class),
-                ];
+                $definition->type->exceptions[] = new ObjectType(AuthorizationException::class);
             }
         }
     }

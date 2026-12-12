@@ -25,14 +25,14 @@ it('infers exceptions from method call using method call exceptions extension', 
         }
     };
 
-    $fnType = analyzeClass(MethodCallExceptionsExtensionTest_Service::class, [$extension])
+    $exceptions = analyzeClass(MethodCallExceptionsExtensionTest_Service::class, [$extension])
         ->getClassDefinition(MethodCallExceptionsExtensionTest_Service::class)
         ->getMethodDefinition('foo', withSideEffects: true)
-        ->type;
+        ->getExceptionTypes();
 
-    expect($fnType->exceptions)->toHaveCount(2)
-        ->and($fnType->exceptions[0]->name)->toBe(\RuntimeException::class)
-        ->and($fnType->exceptions[1]->name)->toBe(\InvalidArgumentException::class);
+    expect($exceptions)->toHaveCount(2)
+        ->and($exceptions[0]->name)->toBe(\RuntimeException::class)
+        ->and($exceptions[1]->name)->toBe(\InvalidArgumentException::class);
 });
 
 it('does not add exceptions when extension should not handle the type', function () {
@@ -49,12 +49,12 @@ it('does not add exceptions when extension should not handle the type', function
         }
     };
 
-    $fnType = analyzeClass(MethodCallExceptionsExtensionTest_NoHandleTest::class, [$extension])
+    $exceptions = analyzeClass(MethodCallExceptionsExtensionTest_NoHandleTest::class, [$extension])
         ->getClassDefinition(MethodCallExceptionsExtensionTest_NoHandleTest::class)
         ->getMethodDefinition('foo')
-        ->type;
+        ->getExceptionTypes();
 
-    expect($fnType->exceptions)->toHaveCount(0);
+    expect($exceptions)->toHaveCount(0);
 });
 
 class MethodCallExceptionsExtensionTest_Service

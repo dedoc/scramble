@@ -36,6 +36,58 @@ beforeEach(function () {
 /*
  * Late static binding
  */
+it('preserves late static binding when calling an overridden method via parent', function () {
+    $type = getStatementType(Child_ReferenceTypeResolverTest::class.'::foo()');
+
+    expect($type->toString())->toBe('class-string<'.Child_ReferenceTypeResolverTest::class.'>');
+});
+
+class Parent_ReferenceTypeResolverTest
+{
+    public static function foo()
+    {
+        return static::class;
+    }
+}
+
+class Child_ReferenceTypeResolverTest extends Parent_ReferenceTypeResolverTest
+{
+    public static function foo()
+    {
+        return parent::foo();
+    }
+}
+
+it('preserves late static binding when the parent calls another method via static', function () {
+    $child = getStatementType(ForwardingChild_ReferenceTypeResolverTest::class.'::foo()');
+    $sibling = getStatementType(ForwardingSibling_ReferenceTypeResolverTest::class.'::foo()');
+
+    expect($child->toString())->toBe('class-string<'.ForwardingChild_ReferenceTypeResolverTest::class.'>')
+        ->and($sibling->toString())->toBe('class-string<'.ForwardingSibling_ReferenceTypeResolverTest::class.'>');
+});
+
+class ForwardingParent_ReferenceTypeResolverTest
+{
+    public static function foo()
+    {
+        return static::bar();
+    }
+
+    public static function bar()
+    {
+        return static::class;
+    }
+}
+
+class ForwardingChild_ReferenceTypeResolverTest extends ForwardingParent_ReferenceTypeResolverTest
+{
+    public static function foo()
+    {
+        return parent::foo();
+    }
+}
+
+class ForwardingSibling_ReferenceTypeResolverTest extends ForwardingParent_ReferenceTypeResolverTest {}
 
 /*
  * New calls

@@ -34,7 +34,7 @@ class ExceptionInferringExtensions
                 continue;
             }
 
-            $fnDefinition->type->exceptions = array_merge($fnDefinition->type->exceptions, $exceptions);
+            $fnDefinition->type->exceptions = array_merge($fnDefinition->getExceptionTypes(), $exceptions);
         }
     }
 }

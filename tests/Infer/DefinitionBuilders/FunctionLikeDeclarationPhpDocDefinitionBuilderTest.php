@@ -80,8 +80,8 @@ test('appends throws annotations', function () {
         new FunctionType('foo'),
     );
 
-    expect($definition->type->exceptions)->toHaveCount(1)
-        ->and($definition->type->exceptions[0]->toString())->toBe('RuntimeException');
+    expect($definition->getExceptionTypes())->toHaveCount(1)
+        ->and($definition->getExceptionTypes()[0]->toString())->toBe('RuntimeException');
 });
 
 test('applies param annotation to a declared argument', function () {

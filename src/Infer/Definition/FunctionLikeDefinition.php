@@ -48,6 +48,12 @@ class FunctionLikeDefinition
         return $this->type->getReturnType();
     }
 
+    /** @return Type[] */
+    public function getExceptionTypes(): array
+    {
+        return $this->type->exceptions;
+    }
+
     /**
      * When analyzing parent classes, function like definitions are "copied" from parent class. When function
      * like is sourced from AST, we don't want to make a deep clone to save some memory (is the difference really makes sense?)
