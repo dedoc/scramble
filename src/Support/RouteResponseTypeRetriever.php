@@ -3,12 +3,9 @@
 namespace Dedoc\Scramble\Support;
 
 use Dedoc\Scramble\Infer\Definition\FunctionLikeAstDefinition;
-use Dedoc\Scramble\Infer\Scope\GlobalScope;
-use Dedoc\Scramble\Infer\Services\ReferenceTypeResolver;
 use Dedoc\Scramble\PhpDoc\PhpDocTypeHelper;
 use Dedoc\Scramble\Support\Type\Generic;
 use Dedoc\Scramble\Support\Type\ObjectType;
-use Dedoc\Scramble\Support\Type\Reference\CallableCallReferenceType;
 use Dedoc\Scramble\Support\Type\Type;
 use Dedoc\Scramble\Support\Type\TypeHelper;
 use Dedoc\Scramble\Support\Type\TypeWalker;
@@ -91,15 +88,7 @@ class RouteResponseTypeRetriever
                 ->getMethodReturnType($methodType->name);
         }
 
-        if (! $definition = $this->routeInfo->getActionDefinition()) {
-            return null;
-        }
-
-        return ReferenceTypeResolver::getInstance()
-            ->resolve(
-                new GlobalScope,
-                new CallableCallReferenceType($definition->type, [])
-            );
+        return $this->routeInfo->getActionDefinition()?->getReturnType();
     }
 
     private function getMethodPhpDocReturnType(): ?Type
@@ -132,7 +121,7 @@ class RouteResponseTypeRetriever
             return $phpDocReturnType;
         }
 
-        $phpDocReturnTypeWeight = $phpDocReturnType ? TypeHelper::countKnownTypes($phpDocReturnType) : 0;
+        $phpDocReturnTypeWeight = TypeHelper::countKnownTypes($phpDocReturnType);
         $inferredReturnTypeWeight = TypeHelper::countKnownTypes($inferredReturnType);
         if ($phpDocReturnTypeWeight > $inferredReturnTypeWeight) {
             return $phpDocReturnType;

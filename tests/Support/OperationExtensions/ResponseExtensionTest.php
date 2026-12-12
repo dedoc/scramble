@@ -4,6 +4,13 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\Route as RouteFacade;
 
+it('preserves the type of a route parameter returned by a closure', function () {
+    $document = generateForRoute(RouteFacade::get('api/test/{id}', fn (int $id) => ['id' => $id]));
+
+    expect($document['paths']['/test/{id}']['get']['responses'][200]['content']['application/json']['schema'])
+        ->toHaveKey('properties.id.type', 'integer');
+});
+
 it('extracts response from `@response` tag', function () {
     $openApiDocument = generateForRoute(function () {
         return RouteFacade::get('api/test', [Foo_ResponseExtensionTest_Controller::class, 'foo']);
