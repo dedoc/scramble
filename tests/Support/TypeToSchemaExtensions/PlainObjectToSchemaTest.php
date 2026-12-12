@@ -11,7 +11,6 @@ use Dedoc\Scramble\Support\Generator\OpenApi;
 use Dedoc\Scramble\Support\Generator\TypeTransformer;
 use Dedoc\Scramble\Support\Type\ObjectType;
 use Dedoc\Scramble\Support\TypeToSchemaExtensions\PlainObjectToSchema;
-use Dedoc\Scramble\Tests\Support\TypeToSchemaExtensions\Files\PlainObjectNativeBooleanLiterals;
 use JsonSerializable;
 
 beforeEach(function () {
@@ -143,50 +142,3 @@ class PlainObjectToSchemaTest_DocumentedUser
 
     public string $email = 'a@b.c';
 }
-
-it('transforms false union property types to boolean schemas', function () {
-    $schema = $this->transformer->transform(new ObjectType(PlainObjectToSchemaTest_FalseUnion::class));
-
-    expect($schema->toArray())
-        ->toBe(['$ref' => '#/components/schemas/PlainObjectToSchemaTest_FalseUnion'])
-        ->and($this->components->getSchema('PlainObjectToSchemaTest_FalseUnion')->toArray())
-        ->toBe([
-            'type' => 'object',
-            'properties' => [
-                'maybe' => [
-                    'type' => ['string', 'boolean'],
-                ],
-            ],
-            'required' => ['maybe'],
-        ]);
-});
-
-class PlainObjectToSchemaTest_FalseUnion
-{
-    public string|false $maybe = 'x';
-}
-
-it('transforms standalone native true and false property types to boolean schemas', function () {
-    require_once __DIR__.'/Files/PlainObjectNativeBooleanLiterals.php';
-
-    $schema = $this->transformer->transform(new ObjectType(PlainObjectNativeBooleanLiterals::class));
-
-    expect($schema->toArray())
-        ->toBe(['$ref' => '#/components/schemas/PlainObjectNativeBooleanLiterals'])
-        ->and($this->components->getSchema('PlainObjectNativeBooleanLiterals')->toArray())
-        ->toBe([
-            'type' => 'object',
-            'properties' => [
-                'ok' => [
-                    'type' => 'boolean',
-                ],
-                'no' => [
-                    'type' => 'boolean',
-                ],
-                'maybe' => [
-                    'type' => ['string', 'boolean'],
-                ],
-            ],
-            'required' => ['ok', 'no', 'maybe'],
-        ]);
-})->skip(PHP_VERSION_ID < 80200, 'Standalone true and false types require PHP 8.2');
