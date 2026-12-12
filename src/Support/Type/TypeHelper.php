@@ -391,6 +391,10 @@ class TypeHelper
                 return new BooleanType;
             }
 
+            if ($reflectionType->getName() === 'true' || $reflectionType->getName() === 'false') {
+                return new LiteralBooleanType($reflectionType->getName() === 'true');
+            }
+
             if ($reflectionType->getName() === 'float') {
                 return new FloatType;
             }
