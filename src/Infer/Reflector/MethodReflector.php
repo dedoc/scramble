@@ -79,15 +79,15 @@ class MethodReflector
 
             $partialClass = "<?php$lines class $className {\n".$methodDoc."\n".$this->getMethodCode()."\n}";
 
-            $node = (new NodeFinder)
-                ->findFirst(
-                    $this->parser->parseContent($partialClass)->getStatements(),
-                    fn (Node $node) => $node instanceof Node\Stmt\ClassMethod && $node->name->name === $this->name,
-                );
-
-            if (! $path = $this->getReflection()->getFileName()) {
+            if (! $path = $methodReflection->getFileName()) {
                 return null;
             }
+
+            $node = (new NodeFinder)
+                ->findFirst(
+                    $this->parser->parseContent($partialClass, $path)->getStatements(),
+                    fn (Node $node) => $node instanceof Node\Stmt\ClassMethod && $node->name->name === $this->name,
+                );
             $fileNameContext = FileNameResolver::createForFile($path);
 
             $traverser = new NodeTraverser(

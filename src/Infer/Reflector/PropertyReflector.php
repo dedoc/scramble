@@ -205,7 +205,7 @@ class Foo {
 }
 EOD;
 
-        $statements = $this->parser->parseContent($partialClass)->getStatements();
+        $statements = $this->parser->parseContent($partialClass, (string) $this->getClassReflector()->getReflection()->getFileName())->getStatements();
 
         /** @var Property|null $node */
         $node = (new NodeFinder)

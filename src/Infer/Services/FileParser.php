@@ -30,9 +30,9 @@ class FileParser
         return app(static::class);
     }
 
-    public function parseContent(string $content): FileParserResult
+    public function parseContent(string $content, string $nameContextFile = ''): FileParserResult
     {
-        return $this->cache[md5($content)] ??= new FileParserResult(
+        return $this->cache[md5($nameContextFile."\0".$content)] ??= new FileParserResult(
             $statements = Arr::wrap($this->parser->parse($content)),
             new FileNameResolver(tap(new NameContext(new Throwing), fn (NameContext $nc) => $nc->startNamespace()))
         );
