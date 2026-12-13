@@ -39,6 +39,9 @@ class ClassDefinition implements ClassDefinitionContract
     /** @var array<string, true> */
     protected array $loadedMethods = [];
 
+    /** @var array<string, FunctionLikeDefinition> Ordinary bindings by registered method name. */
+    private array $boundMethods = [];
+
     /** @var Collection<string, Collection<string, Type>> */
     private Collection $classContexts;
 
@@ -51,7 +54,7 @@ class ClassDefinition implements ClassDefinitionContract
         public array $templateTypes = [],
         /** @var array<string, ClassPropertyDefinition> $properties */
         public array $properties = [],
-        /** @var array<string, FunctionLikeDefinition> $methods */
+        /** @var array<string, FunctionLikeDefinition> $methods Unbound implementations. */
         public array $methods = [],
         public ?string $parentFqn = null,
     ) {}
@@ -158,15 +161,16 @@ class ClassDefinition implements ClassDefinitionContract
      */
     public function getMethodDefinition(string $name, Scope $scope = new GlobalScope, array $indexBuilders = [], bool $withSideEffects = false): ?FunctionLikeDefinition
     {
-        if (($this->methods[$name] ?? null)?->referencesResolved) {
-            return $this->methods[$name];
-        }
-
         if (! $method = $this->getUnboundMethodDefinition($name, $scope, $indexBuilders, $withSideEffects)) {
             return null;
         }
 
-        return $this->methods[$name] = $this->bindMethod($method);
+        $bound = $this->boundMethods[$name] ?? null;
+        if ($bound?->unboundDefinition === $method) {
+            return $bound;
+        }
+
+        return $this->boundMethods[$name] = $method->calledOn($this);
     }
 
     /**
@@ -174,19 +178,20 @@ class ClassDefinition implements ClassDefinitionContract
      *
      * @param  IndexBuilder<array<string, mixed>>[]  $indexBuilders
      */
-    public function getUnboundMethodDefinition(string $name, Scope $scope, array $indexBuilders = [], bool $withSideEffects = false): ?FunctionLikeDefinition
+    public function getUnboundMethodDefinition(string $name, Scope $scope = new GlobalScope, array $indexBuilders = [], bool $withSideEffects = false): ?FunctionLikeDefinition
     {
         $method = $this->lazilyLoadMethodDefinition($name) ?? $this->getFunctionLikeDefinitionBuiltFromReflection($name);
         if ($method && ! $method->isFullyAnalyzed()) {
             return (new MethodAnalyzer($this->index ?? $scope->index, $this))->analyze($method, $indexBuilders, $withSideEffects);
         }
 
-        return $method->unboundDefinition ?? $method;
+        return $method;
     }
 
     /** @internal */
-    public function bindMethod(FunctionLikeDefinition $unbound): FunctionLikeDefinition
+    public function bindMethod(FunctionLikeDefinition $definition): FunctionLikeDefinition
     {
+        $unbound = $definition->unboundDefinition ?? $definition;
         $method = clone $unbound;
         $method->unboundDefinition = $unbound;
         $method->type = clone $unbound->type;
@@ -202,7 +207,6 @@ class ClassDefinition implements ClassDefinitionContract
         FunctionLikeAstDefinitionBuilder::resolveFunctionParameterDefaults($scope, $method);
         FunctionLikeAstDefinitionBuilder::resolveFunctionReturnReferences($scope, $method);
         FunctionLikeAstDefinitionBuilder::resolveFunctionExceptions($scope, $method);
-        $method->referencesResolved = true;
 
         return $method;
     }
@@ -214,7 +218,7 @@ class ClassDefinition implements ClassDefinitionContract
      */
     public function copyMethodsForChild(): array
     {
-        return array_map(fn (FunctionLikeDefinition $method) => ($method->unboundDefinition ?? $method)->copyFromParent(), $this->methods);
+        return array_map(fn (FunctionLikeDefinition $method) => $method->copyFromParent(), $this->methods);
     }
 
     protected function isMethodDefinedInNonAstAnalyzableTrait(string $name): bool

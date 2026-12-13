@@ -42,11 +42,31 @@ it('preserves late static binding when calling an overridden method via parent',
     expect($type->toString())->toBe('class-string<'.$class.'>');
 })->with([Child_ReferenceTypeResolverTest::class, GrandChild_ReferenceTypeResolverTest::class]);
 
+it('rebinds a resolved method using its original implementation', function () {
+    $parent = $this->index->getClass(Parent_ReferenceTypeResolverTest::class);
+    $child = $this->index->getClass(Child_ReferenceTypeResolverTest::class);
+
+    $method = $parent->getMethod('foo');
+
+    expect($method->calledOn($child)->getReturnType()->toString())->toBe('class-string<'.$child->name.'>');
+});
+
+it('keeps nullable self relative to the declaring class when forwarding to parent', function () {
+    $type = getStatementType(Child_ReferenceTypeResolverTest::class.'::viaParent()');
+
+    expect($type->toString())->toBe(Parent_ReferenceTypeResolverTest::class);
+});
+
 class Parent_ReferenceTypeResolverTest
 {
     public static function foo()
     {
         return static::class;
+    }
+
+    public static function make(): ?self
+    {
+        return new self;
     }
 }
 
@@ -55,6 +75,11 @@ class Child_ReferenceTypeResolverTest extends Parent_ReferenceTypeResolverTest
     public static function foo()
     {
         return parent::foo();
+    }
+
+    public static function viaParent()
+    {
+        return parent::make();
     }
 }
 
@@ -201,9 +226,12 @@ class Consumer_ReferenceTypeResolverTest
 }
 PHP, [$counter]);
 
-    expect($result->getClassDefinition('Consumer_ReferenceTypeResolverTest'))
-        ->not->toBeNull()
-        ->and($counter->computeTypeResolutions)->toBe(1);
+    $consumer = $result->getClassDefinition('Consumer_ReferenceTypeResolverTest');
+    expect($counter->computeTypeResolutions)->toBe(0);
+
+    $consumer->getMethod('callbacks')->getReturnType();
+
+    expect($counter->computeTypeResolutions)->toBe(1);
 });
 
 class CountingMethodExtension_ReferenceTypeResolverTest implements MethodReturnTypeExtension

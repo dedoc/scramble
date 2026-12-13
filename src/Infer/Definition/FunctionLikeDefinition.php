@@ -13,8 +13,6 @@ class FunctionLikeDefinition
 
     public bool $isBuiltFromReflection = false;
 
-    public bool $referencesResolved = false;
-
     /** @internal Original implementation before binding it to a class. */
     public ?self $unboundDefinition = null;
 
@@ -51,6 +49,12 @@ class FunctionLikeDefinition
     public function getReturnType(): Type
     {
         return $this->type->getReturnType();
+    }
+
+    /** @internal */
+    public function calledOn(ClassDefinition $class): self
+    {
+        return $class->bindMethod($this);
     }
 
     /**

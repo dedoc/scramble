@@ -58,7 +58,8 @@ class ShallowClassReflectionDefinitionBuilder implements ClassDefinitionBuilder
                 ? array_merge($classTemplates->values()->all(), $parentDefinition->templateTypes)
                 : $classTemplates->values()->all(),
             properties: array_map(fn ($pd) => clone $pd, $parentDefinition?->properties ?: []),
-            // Keep extension signatures and let reflection discover the child's own methods.
+            // Extension signatures can model inherited behavior even when the child redeclares
+            // the method (e.g. ResourceCollection::__construct). Rediscover PHP methods instead.
             methods: array_filter(
                 $parentDefinition?->copyMethodsForChild() ?? [],
                 fn ($method) => ! $method instanceof FunctionLikeAstDefinition && ! $method->isBuiltFromReflection,

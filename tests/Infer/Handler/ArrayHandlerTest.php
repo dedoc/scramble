@@ -41,7 +41,7 @@ class Foo {
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['foo']->type->toString())
+    expect($type->getMethod('foo')->type->toString())
         ->toBe('(): array{b: string(foo), 0: array{c: string(w), a: int(123)}}');
 });
 
@@ -69,7 +69,7 @@ class Foo {
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['foo']->type->toString())
+    expect($type->getMethod('foo')->type->toString())
         ->toBe('(): array{test1: string(test1), test2: string(test2), test3: string(test3)}');
 });
 
@@ -91,7 +91,7 @@ EOD)->getClassDefinition('Foo');
         'context' => new OpenApiContext(new OpenApi('3.1.0'), new GeneratorConfig),
     ]);
 
-    expect($transformer->transform($class->methods['foo']->type->returnType)->toArray())
+    expect($transformer->transform($class->getMethod('foo')->getReturnType())->toArray())
         ->toEqual([
             'type' => 'object',
             'properties' => [

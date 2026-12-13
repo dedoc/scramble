@@ -59,10 +59,14 @@ class FunctionLikeReflectionDefinitionBuilder implements FunctionLikeDefinitionB
 
     private function buildFunctionDefinitionFromTypeHints(): FunctionLikeDefinition
     {
+        $declaringClass = $this->reflection instanceof ReflectionMethod
+            ? $this->reflection->class
+            : null;
+
         $parameters = collect($this->reflection->getParameters())
             ->mapWithKeys(fn (ReflectionParameter $p) => [
                 $p->name => ($paramType = $p->getType())
-                    ? TypeHelper::createTypeFromReflectionType($paramType)
+                    ? TypeHelper::createTypeFromReflectionType($paramType, declaringClass: $declaringClass)
                     : new MixedType,
             ])
             ->all();
@@ -77,22 +81,15 @@ class FunctionLikeReflectionDefinitionBuilder implements FunctionLikeDefinitionB
             ->all();
 
         $returnType = ($retType = $this->reflection->getReturnType())
-            ? TypeHelper::createTypeFromReflectionType($retType)
+            ? TypeHelper::createTypeFromReflectionType($retType, declaringClass: $declaringClass)
             : new UnknownType;
-
-        // Before PHP 8.5 reflection leaves native self unresolved.
-        if (PHP_VERSION_ID < 80500 && $this->reflection instanceof ReflectionMethod) {
-            $returnType = (new TypeWalker)->map($returnType, fn (Type $type) => $type instanceof ObjectType && $type->name === 'self'
-                ? new ObjectType($this->reflection->class)
-                : $type);
-        }
 
         $type = new FunctionType($this->name, $parameters, $returnType);
 
         return new FunctionLikeDefinition(
             $type,
             argumentsDefaults: $argumentDefaults,
-            definingClassName: $this->reflection instanceof ReflectionMethod ? $this->reflection->class : null,
+            definingClassName: $declaringClass,
         );
     }
 

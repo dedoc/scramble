@@ -353,12 +353,10 @@ class ReferenceTypeResolver
 
         $calledClass = $isForwardingCall ? ($scope->classDefinition() ?? $lookupClass) : $lookupClass;
 
-        if ($calledClass === $lookupClass) {
-            $method = $lookupClass->getMethodDefinition($type->methodName, $scope);
-        } else {
-            $unbound = $lookupClass->getUnboundMethodDefinition($type->methodName, $scope);
-            $method = $unbound ? $calledClass->bindMethod($unbound) : null;
-        }
+        $method = $isForwardingCall
+            ? $lookupClass->getUnboundMethodDefinition($type->methodName, $scope)
+                ?->calledOn($calledClass)
+            : $lookupClass->getMethodDefinition($type->methodName, $scope);
 
         if (! $method) {
             return new NeverType;
