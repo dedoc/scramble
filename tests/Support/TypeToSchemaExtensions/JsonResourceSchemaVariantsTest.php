@@ -600,10 +600,21 @@ it('falls back to optional resource collection field when relation state is unkn
     ]);
 });
 
-it('propagates nested eager loads to nested resource schema variants', function () {
+it('ignores nested eager loads when the parent was removed by without()', function () {
     $type = resourceWithModel(
         SchemaVariantsTest_NestedPostResource::class,
         modelWithRelations(SchemaVariantsTest_PostModel::class, ['user.team']),
+    );
+
+    $schema = makeJsonResourceExtension($this->context)->toSchema($type)->toArray();
+
+    expect($schema)->toBe(['$ref' => '#/components/schemas/NestedPost']);
+});
+
+it('propagates nested eager loads to nested resource schema variants', function () {
+    $type = resourceWithModel(
+        SchemaVariantsTest_NestedPostResource::class,
+        modelWithRelations(SchemaVariantsTest_PostModel::class, ['user', 'user.team']),
     );
 
     $extension = makeJsonResourceExtension($this->context);
@@ -651,7 +662,7 @@ it('propagates nested eager loads to nested resource schema variants', function 
 it('propagates nested eager loads to nested anonymous resources', function () {
     $type = resourceWithModel(
         SchemaVariantsTest_AnonymousNestedPostResource::class,
-        modelWithRelations(SchemaVariantsTest_PostModel::class, ['user.team']),
+        modelWithRelations(SchemaVariantsTest_PostModel::class, ['user', 'user.team']),
     );
 
     $extension = makeJsonResourceExtension($this->context);

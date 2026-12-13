@@ -764,18 +764,23 @@ it('resolves KeyOf type with numeric keys', function () {
     expect($resolvedType->toString())->toBe('list{int(0), string(posts), string(comments)}');
 });
 
-it('resolves EagerLoadRelationsList type', function () {
+it('resolves nested eager loads into dotted relation paths', function () {
     $type = new Type\Generic(Type\EagerLoadRelationsList::class, [
         new Type\KeyedArrayType([
             new Type\ArrayItemType_(0, new Type\Literal\LiteralStringType('users')),
-            new Type\ArrayItemType_('posts', new Type\FunctionType('{}', [], new Type\VoidType)),
-            new Type\ArrayItemType_('comments', new Type\FunctionType('{}', [], new Type\VoidType)),
+            new Type\ArrayItemType_('posts', new Type\KeyedArrayType([
+                new Type\ArrayItemType_(0, new Type\Literal\LiteralStringType('comments')),
+                new Type\ArrayItemType_('user', new Type\KeyedArrayType([
+                    new Type\ArrayItemType_('team', new Type\FunctionType('{}', [], new Type\VoidType)),
+                ])),
+            ])),
+            new Type\ArrayItemType_('author', new Type\KeyedArrayType([])),
         ]),
     ]);
 
     $resolvedType = ReferenceTypeResolver::getInstance()->resolve(new GlobalScope, $type);
 
-    expect($resolvedType->toString())->toBe('list{string(users), string(posts), string(comments)}');
+    expect($resolvedType->toString())->toBe('list{string(users), string(posts), string(posts.comments), string(posts.user), string(posts.user.team), string(author)}');
 });
 
 it('resolves WithProperties phpdoc type', function () {

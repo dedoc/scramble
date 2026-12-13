@@ -99,6 +99,10 @@ it('tracks relations passed to with() on builder', function (string $expression,
         PlainModel_EloquentBuilderExtensionTest::class."::query()->with('user', 'comments')->with('team')",
         'list{string(user), string(comments), string(team)}',
     ],
+    'named callback on a dotted path' => [
+        PlainModel_EloquentBuilderExtensionTest::class."::query()->with(relations: 'posts.comments', callback: fn (\$q) => \$q)",
+        'list{string(posts), string(posts.comments)}',
+    ],
     'relation with closure' => [
         PlainModel_EloquentBuilderExtensionTest::class."::query()->with('posts', fn (\$q) => \$q)",
         'list{string(posts)}',
@@ -110,6 +114,14 @@ it('tracks relations passed to with() on builder', function (string $expression,
     'mixed array relations' => [
         PlainModel_EloquentBuilderExtensionTest::class."::query()->with(['users', 'posts' => fn (\$q) => \$q, 'comments' => fn (\$q) => \$q])",
         'list{string(users), string(posts), string(comments)}',
+    ],
+    'without removes only the parent key' => [
+        PlainModel_EloquentBuilderExtensionTest::class."::query()->with(['comments' => ['user']])->without('comments')",
+        'list{string(comments.user)}',
+    ],
+    'without a nested relation keeps its parent' => [
+        PlainModel_EloquentBuilderExtensionTest::class."::query()->with('comments.user')->without(['comments.user'])",
+        'list{string(comments)}',
     ],
     'without variadic strings' => [
         PlainModel_EloquentBuilderExtensionTest::class."::query()->with('user', 'comments', 'team')->without('user', 'comments')",

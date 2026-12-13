@@ -178,7 +178,7 @@ class JsonResourceVariantMatcher
         )));
 
         return collect($relations)
-            ->map(fn (string $relation) => explode('.', $relation)[0])
+            ->reject(fn (string $relation) => str_contains($relation, '.'))
             ->unique()
             ->sort()
             ->values()
