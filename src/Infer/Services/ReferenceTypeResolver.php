@@ -136,9 +136,12 @@ class ReferenceTypeResolver
      */
     private function resolveStaticCalleeForMethodLookup(Scope $scope, Type $calleeType): Type
     {
+        // A forwarded parent method still dispatches $this on the child.
+        $isThis = $calleeType instanceof SelfType && $calleeType->name === $scope->functionDefinition()?->definingClassName;
+
         if (
             $calleeType instanceof ObjectType
-            && $calleeType->name === StaticReference::STATIC
+            && ($calleeType->name === StaticReference::STATIC || $isThis)
             && $scope->context->classDefinition
         ) {
             return new SelfType($scope->context->classDefinition->name);
@@ -925,7 +928,14 @@ class ReferenceTypeResolver
              * to the receiver so self-out can specialize that Generic. Walking nested `self`/`static`
              * would rewrite collection templates and late-static returns.
              */
-            if ($returnType instanceof ObjectType && $returnType->name === StaticReference::SELF) {
+            // Reflection can report native self as the declaring class.
+            $reflectedSelf = $callee->isBuiltFromReflection
+                && $calledOnType instanceof Generic
+                && $calledOnType->name === $callee->definingClassName
+                && $returnType::class === ObjectType::class
+                && $returnType->name === $calledOnType->name;
+
+            if ($reflectedSelf || ($returnType instanceof ObjectType && $returnType->name === StaticReference::SELF)) {
                 $returnType = $calledOnType instanceof Generic
                     ? clone $calledOnType
                     : $calledOnType;

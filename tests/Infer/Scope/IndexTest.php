@@ -132,6 +132,13 @@ class ReflectionChild_IndexTest extends Parent_IndexTest
     }
 }
 
+it('keeps the inferred return type on repeated case-insensitive lookups', function () {
+    $class = $this->index->getClass(ReflectionChild_IndexTest::class);
+
+    expect($class->getMethod('FOO')->getReturnType()->toString())->toBe('int(42)')
+        ->and($class->getMethod('FOO'))->toBe($class->getMethod('foo'));
+});
+
 class Template_IndexTest
 {
     /**
@@ -159,20 +166,34 @@ class BarGeneric_IndexTest
 {
     /** @return T */
     public function foo() {}
-}
-it('can get generic type from non-ast analyzable class', function () {
-    $type = ReferenceTypeResolver::getInstance()
-        ->resolve(
-            new GlobalScope,
-            new MethodCallReferenceType(
-                new Generic(BarGeneric_IndexTest::class, [new StringType]),
-                'foo',
-                [],
-            ),
-        );
 
-    expect($type->toString())->toBe('string');
-});
+    public function identity(): self
+    {
+        return $this;
+    }
+
+    /** @phpstan-this-out static<int> */
+    public function update(): self
+    {
+        return $this;
+    }
+}
+
+it('resolves reflected methods on a generic receiver', function (string $method, string $expected) {
+    if ($method === 'update' && ! method_exists(\PHPStan\PhpDocParser\Ast\PhpDoc\PhpDocNode::class, 'getSelfOutTypeTagValues')) {
+        $this->markTestSkipped();
+    }
+
+    $receiver = new Generic(BarGeneric_IndexTest::class, [new StringType]);
+    $call = new MethodCallReferenceType($receiver, $method, []);
+    $type = (new ReferenceTypeResolver($this->index))->resolve(new GlobalScope($this->index), $call);
+
+    expect($type->toString())->toBe($expected);
+})->with([
+    'template' => ['foo', 'string'],
+    'self' => ['identity', BarGeneric_IndexTest::class.'<string>'],
+    'self-out' => ['update', BarGeneric_IndexTest::class.'<int>'],
+]);
 
 /** @extends BarGeneric_IndexTest<string> */
 class FooGeneric_IndexTest extends BarGeneric_IndexTest {}

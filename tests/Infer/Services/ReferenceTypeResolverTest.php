@@ -42,13 +42,18 @@ it('preserves late static binding when calling an overridden method via parent',
     expect($type->toString())->toBe('class-string<'.$class.'>');
 })->with([Child_ReferenceTypeResolverTest::class, GrandChild_ReferenceTypeResolverTest::class]);
 
-it('rebinds a resolved method using its original implementation', function () {
+it('caches each implementation separately for the called class', function () {
     $parent = $this->index->getClass(Parent_ReferenceTypeResolverTest::class);
     $child = $this->index->getClass(Child_ReferenceTypeResolverTest::class);
 
-    $method = $parent->getMethod('foo');
+    $bound = $parent->getMethod('foo');
+    $implementation = $parent->getUnboundMethodDefinition('foo');
+    $method = $implementation->calledOn($child);
 
-    expect($method->calledOn($child)->getReturnType()->toString())->toBe('class-string<'.$child->name.'>');
+    expect($method->getReturnType()->toString())->toBe('class-string<'.$child->name.'>')
+        ->and($implementation->calledOn($parent))->toBe($bound)
+        ->and($bound->calledOn($child))->toBe($method)
+        ->and($child->getMethod('foo'))->not->toBe($method);
 });
 
 it('keeps nullable self relative to the declaring class when forwarding to parent', function () {
@@ -461,6 +466,7 @@ it('infers static method calls on child class', function (string $method, string
     ['selfMethodCall', 'string(foo)'],
     ['staticMethodCall', 'string(bar)'],
     ['parentMethodCall', 'string(foo)'],
+    ['forwardedThisCall', 'string(bar)'],
 ]);
 
 it('infers static class fetch on parent', function (string $method, string $expectedType) {

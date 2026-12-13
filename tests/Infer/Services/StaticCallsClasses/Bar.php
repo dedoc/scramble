@@ -30,6 +30,11 @@ class Bar extends Foo
         return 'bar';
     }
 
+    public function forwardedThisCall()
+    {
+        return parent::forwardedThisCall();
+    }
+
     public function parentMethodCall()
     {
         return parent::someMethod();
