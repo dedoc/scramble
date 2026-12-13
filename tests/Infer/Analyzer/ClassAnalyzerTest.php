@@ -106,6 +106,19 @@ class MethodArgumentAssignment_ClassAnalyzerTest
     }
 }
 
+class ChildAssignment_ClassAnalyzerTest extends MethodArgumentAssignment_ClassAnalyzerTest
+{
+    public $bar;
+}
+
+it('uses the called class templates for the self-out type of a bound method', function () {
+    $parent = $this->index->getClass(MethodArgumentAssignment_ClassAnalyzerTest::class);
+    $child = $this->index->getClass(ChildAssignment_ClassAnalyzerTest::class);
+    $method = $parent->getUnboundMethodDefinition('setFoo', new GlobalScope($this->index));
+
+    expect($child->bindMethod($method)->getSelfOutType()->toString())->toBe('self<array{foo: TSomething}, _>');
+});
+
 it('describes arguments foo assignments as self out type on any method', function () {
     $method = $this->classAnalyzer
         ->analyze(FooRecursive_ClassAnalyzerTest::class)

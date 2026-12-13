@@ -8,15 +8,22 @@ use Dedoc\Scramble\Infer\Scope\GlobalScope;
 use Dedoc\Scramble\Infer\Scope\Index;
 use Dedoc\Scramble\Infer\Services\ReferenceTypeResolver;
 use Dedoc\Scramble\Scramble;
+use Dedoc\Scramble\Support\InferExtensions\ShallowFunctionDefinition;
 use Dedoc\Scramble\Support\Type\FunctionType;
 use Dedoc\Scramble\Support\Type\Generic;
 use Dedoc\Scramble\Support\Type\IntegerType;
 use Dedoc\Scramble\Support\Type\Reference\MethodCallReferenceType;
+use Dedoc\Scramble\Support\Type\Reference\StaticMethodCallReferenceType;
 use Dedoc\Scramble\Support\Type\StringType;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 
 beforeEach(function () {
+    Scramble::infer()->configure()->buildDefinitionsUsingReflectionFor([
+        Bar_IndexTest::class,
+        BarGeneric_IndexTest::class,
+    ]);
+
     $this->index = new Index;
 });
 
@@ -32,28 +39,98 @@ it('retrieves function definitions', function () {
     expect($def)->toBeInstanceOf(FunctionLikeDefinition::class);
 });
 
+it('resolves shallow method calls in the index that owns the class', function () {
+    $call = new StaticMethodCallReferenceType('static', 'bar', []);
+    $class = new ClassDefinition('LocalResource', methods: [
+        'foo' => new ShallowFunctionDefinition(new FunctionType('foo', returnType: $call), isStatic: true),
+        'bar' => new ShallowFunctionDefinition(new FunctionType('bar', returnType: new IntegerType), isStatic: true),
+    ]);
+    $this->index->registerClassDefinition($class);
+
+    expect($class->getMethodDefinition('foo')->getReturnType()->toString())->toBe('int');
+});
+
 class Bar_IndexTest
 {
     public function foo(): int {}
+
+    public static function make(): self
+    {
+        return new self;
+    }
 }
 
-beforeEach(function () {
-    Scramble::infer()
-        ->configure()
-        ->buildDefinitionsUsingReflectionFor([
-            Bar_IndexTest::class,
-            BarGeneric_IndexTest::class,
-        ]);
+class Foo_IndexTest extends Bar_IndexTest
+{
+    public static function viaParent()
+    {
+        return parent::make();
+    }
+}
 
-    $this->index = new Index;
+it('keeps native self bound to the declaring class of a reflected method', function () {
+    $method = $this->index->getClass(Foo_IndexTest::class)->getMethod('viaParent');
+
+    expect($method->getReturnType()->toString())->toBe(Bar_IndexTest::class);
 });
 
-class Foo_IndexTest extends Bar_IndexTest {}
+it('uses a replacement method on the class and its reflection-only children', function () {
+    Scramble::infer()->configure()->buildDefinitionsUsingReflectionFor([Foo_IndexTest::class]);
+
+    $parent = $this->index->getClass(Bar_IndexTest::class);
+    $parent->getMethod('foo');
+
+    $method = new FunctionLikeDefinition(new FunctionType('foo', returnType: new StringType));
+    $method->isFullyAnalyzed = true;
+    $parent->methods['foo'] = $method;
+
+    $child = $this->index->getClass(Foo_IndexTest::class);
+
+    expect($parent->getMethod('foo')->getReturnType()->toString())->toBe('string')
+        ->and($child->getMethod('foo')->getReturnType()->toString())->toBe('string');
+});
+
+it('caches a method by its registered name', function () {
+    $class = $this->index->getClass(Bar_IndexTest::class);
+    $class->methods['alias'] = new ShallowFunctionDefinition(new FunctionType('foo'));
+
+    $method = $class->getMethod('alias');
+
+    expect($method)->not->toBeNull()
+        ->and($class->getMethod('alias'))->toBe($method);
+});
+
 it('can get primitive type from non-ast analyzable class', function () {
     $type = $this->index->getClass(Foo_IndexTest::class)->getMethod('foo')->getReturnType();
 
     expect($type->toString())->toBe('int');
 });
+
+it('uses reflection for a child override regardless of parent analysis', function (string $lookup, array $reflect = []) {
+    Scramble::infer()->configure()->buildDefinitionsUsingReflectionFor([ReflectionChild_IndexTest::class, ...$reflect]);
+
+    $this->index->getClass(Parent_IndexTest::class)->{$lookup}('foo');
+    $method = $this->index->getClass(ReflectionChild_IndexTest::class)->getMethodDefinition('foo');
+
+    expect($method->getReturnType()->toString())->toBe('int');
+})->with([
+    'pending' => ['getMethodDefinitionWithoutAnalysis'],
+    'analyzed' => ['getMethodDefinition'],
+    'reflected' => ['getMethodDefinition', [Parent_IndexTest::class]],
+]);
+
+class Parent_IndexTest
+{
+    public function foo() {}
+}
+
+class ReflectionChild_IndexTest extends Parent_IndexTest
+{
+    public function foo(): int
+    {
+        return 42;
+    }
+}
 
 class Template_IndexTest
 {

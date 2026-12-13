@@ -50,6 +50,7 @@ class Index implements IndexContract
 
     public function registerClassDefinition(ClassDefinition $classDefinition): void
     {
+        $classDefinition->setIndex($this);
         $this->classesDefinitions[$classDefinition->name] = $classDefinition;
     }
 

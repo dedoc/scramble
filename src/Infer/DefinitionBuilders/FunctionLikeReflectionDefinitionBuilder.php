@@ -52,6 +52,7 @@ class FunctionLikeReflectionDefinitionBuilder implements FunctionLikeDefinitionB
         );
 
         $functionDefinition->isFullyAnalyzed = true;
+        $functionDefinition->isBuiltFromReflection = true;
 
         return $functionDefinition;
     }
@@ -78,6 +79,13 @@ class FunctionLikeReflectionDefinitionBuilder implements FunctionLikeDefinitionB
         $returnType = ($retType = $this->reflection->getReturnType())
             ? TypeHelper::createTypeFromReflectionType($retType)
             : new UnknownType;
+
+        // Before PHP 8.5 reflection leaves native self unresolved.
+        if (PHP_VERSION_ID < 80500 && $this->reflection instanceof ReflectionMethod) {
+            $returnType = (new TypeWalker)->map($returnType, fn (Type $type) => $type instanceof ObjectType && $type->name === 'self'
+                ? new ObjectType($this->reflection->class)
+                : $type);
+        }
 
         $type = new FunctionType($this->name, $parameters, $returnType);
 

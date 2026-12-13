@@ -17,6 +17,7 @@ use Dedoc\Scramble\Extensions\ExceptionToResponseExtension;
 use Dedoc\Scramble\Extensions\OperationExtension;
 use Dedoc\Scramble\Extensions\TypeToSchemaExtension;
 use Dedoc\Scramble\Http\Middleware\RestrictedDocsAccess;
+use Dedoc\Scramble\Infer\Definition\ClassDefinition;
 use Dedoc\Scramble\Infer\Definition\FunctionLikeDefinition;
 use Dedoc\Scramble\Infer\Extensions\ExtensionsBroker;
 use Dedoc\Scramble\Infer\Extensions\IndexBuildingBroker;
@@ -158,7 +159,12 @@ class ScrambleServiceProvider extends PackageServiceProvider
         $this->app->scoped(Index::class, function () {
             $index = new Index;
             foreach ((require __DIR__.'/../dictionaries/classMap.php') ?: [] as $className => $serializedClassDefinition) {
-                $index->classesDefinitions[$className] = unserialize($serializedClassDefinition);
+                $definition = unserialize($serializedClassDefinition);
+                if (! $definition instanceof ClassDefinition) {
+                    throw new \UnexpectedValueException("Invalid class definition for $className");
+                }
+
+                $index->registerClassDefinition($definition);
             }
 
             $templates = [$tValue = new TemplateType('TValue')];

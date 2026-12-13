@@ -36,6 +36,29 @@ beforeEach(function () {
 /*
  * Late static binding
  */
+it('preserves late static binding when calling an overridden method via parent', function (string $class) {
+    $type = getStatementType($class.'::foo()');
+
+    expect($type->toString())->toBe('class-string<'.$class.'>');
+})->with([Child_ReferenceTypeResolverTest::class, GrandChild_ReferenceTypeResolverTest::class]);
+
+class Parent_ReferenceTypeResolverTest
+{
+    public static function foo()
+    {
+        return static::class;
+    }
+}
+
+class Child_ReferenceTypeResolverTest extends Parent_ReferenceTypeResolverTest
+{
+    public static function foo()
+    {
+        return parent::foo();
+    }
+}
+
+class GrandChild_ReferenceTypeResolverTest extends Child_ReferenceTypeResolverTest {}
 
 /*
  * New calls

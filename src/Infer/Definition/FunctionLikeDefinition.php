@@ -11,7 +11,12 @@ class FunctionLikeDefinition
 {
     public bool $isFullyAnalyzed = false;
 
+    public bool $isBuiltFromReflection = false;
+
     public bool $referencesResolved = false;
+
+    /** @internal Original implementation before binding it to a class. */
+    public ?self $unboundDefinition = null;
 
     public ?Generic $selfOutType;
 

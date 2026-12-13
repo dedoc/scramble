@@ -9,7 +9,6 @@ use Dedoc\Scramble\Infer\DefinitionBuilders\FunctionLikeReflectionDefinitionBuil
 use Dedoc\Scramble\Infer\Reflector\ClassReflector;
 use Dedoc\Scramble\Infer\Scope\GlobalScope;
 use Dedoc\Scramble\Infer\Scope\Index;
-use Dedoc\Scramble\Infer\Scope\NodeTypesResolver;
 use Dedoc\Scramble\Infer\Scope\Scope;
 use Dedoc\Scramble\Infer\Scope\ScopeContext;
 use Dedoc\Scramble\Infer\Services\FileNameResolver;
@@ -26,8 +25,6 @@ use Dedoc\Scramble\Support\Type\TypeWalker;
 use Dedoc\Scramble\Support\Type\UnknownType;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
-use PhpParser\ErrorHandler\Throwing;
-use PhpParser\NameContext;
 use PHPStan\PhpDocParser\Ast\PhpDoc\ExtendsTagValueNode;
 use PHPStan\PhpDocParser\Ast\PhpDoc\MixinTagValueNode;
 use PHPStan\PhpDocParser\Ast\PhpDoc\UsesTagValueNode;
@@ -161,11 +158,63 @@ class ClassDefinition implements ClassDefinitionContract
      */
     public function getMethodDefinition(string $name, Scope $scope = new GlobalScope, array $indexBuilders = [], bool $withSideEffects = false): ?FunctionLikeDefinition
     {
-        if (! $methodDefinition = $this->lazilyLoadMethodDefinition($name)) {
-            return $this->getFunctionLikeDefinitionBuiltFromReflection($name);
+        if (($this->methods[$name] ?? null)?->referencesResolved) {
+            return $this->methods[$name];
         }
 
-        return $this->getFunctionLikeDefinitionBuiltFromAst($methodDefinition, $name, $scope, $indexBuilders, $withSideEffects);
+        if (! $method = $this->getUnboundMethodDefinition($name, $scope, $indexBuilders, $withSideEffects)) {
+            return null;
+        }
+
+        return $this->methods[$name] = $this->bindMethod($method);
+    }
+
+    /**
+     * @internal
+     *
+     * @param  IndexBuilder<array<string, mixed>>[]  $indexBuilders
+     */
+    public function getUnboundMethodDefinition(string $name, Scope $scope, array $indexBuilders = [], bool $withSideEffects = false): ?FunctionLikeDefinition
+    {
+        $method = $this->lazilyLoadMethodDefinition($name) ?? $this->getFunctionLikeDefinitionBuiltFromReflection($name);
+        if ($method && ! $method->isFullyAnalyzed()) {
+            return (new MethodAnalyzer($this->index ?? $scope->index, $this))->analyze($method, $indexBuilders, $withSideEffects);
+        }
+
+        return $method->unboundDefinition ?? $method;
+    }
+
+    /** @internal */
+    public function bindMethod(FunctionLikeDefinition $unbound): FunctionLikeDefinition
+    {
+        $method = clone $unbound;
+        $method->unboundDefinition = $unbound;
+        $method->type = clone $unbound->type;
+
+        if ($method instanceof FunctionLikeAstDefinition) {
+            $scope = clone $method->getScope();
+            $method->setScope($scope);
+        } else {
+            $scope = new GlobalScope($this->getIndex());
+        }
+        $scope->context = new ScopeContext($this, $method);
+
+        FunctionLikeAstDefinitionBuilder::resolveFunctionParameterDefaults($scope, $method);
+        FunctionLikeAstDefinitionBuilder::resolveFunctionReturnReferences($scope, $method);
+        FunctionLikeAstDefinitionBuilder::resolveFunctionExceptions($scope, $method);
+        $method->referencesResolved = true;
+
+        return $method;
+    }
+
+    /**
+     * @internal
+     *
+     * @return array<string, FunctionLikeDefinition>
+     */
+    public function copyMethodsForChild(): array
+    {
+        return array_map(fn (FunctionLikeDefinition $method) => ($method->unboundDefinition ?? $method)->copyFromParent(), $this->methods);
     }
 
     protected function isMethodDefinedInNonAstAnalyzableTrait(string $name): bool
@@ -255,10 +304,6 @@ class ClassDefinition implements ClassDefinitionContract
 
     protected function getFunctionLikeDefinitionBuiltFromReflection(string $name): ?FunctionLikeDefinition
     {
-        if (array_key_exists($name, $this->methods)) {
-            return $this->methods[$name];
-        }
-
         if (! $methodReflection = $this->findReflectionMethod($name)) {
             return null;
         }
@@ -271,51 +316,6 @@ class ClassDefinition implements ClassDefinitionContract
         ))->build();
 
         return $this->methods[$name] = $definition;
-    }
-
-    /**
-     * @param  IndexBuilder<array<string, mixed>>[]  $indexBuilders
-     */
-    protected function getFunctionLikeDefinitionBuiltFromAst(
-        FunctionLikeDefinition $methodDefinition,
-        string $name,
-        Scope $scope = new GlobalScope,
-        array $indexBuilders = [],
-        bool $withSideEffects = false,
-    ): ?FunctionLikeDefinition {
-        if (! $methodDefinition->isFullyAnalyzed()) {
-            $this->methods[$name] = (new MethodAnalyzer(
-                $scope->index,
-                $this,
-            ))->analyze($methodDefinition, $indexBuilders, $withSideEffects);
-        }
-
-        if (! $this->methods[$name]) { // @phpstan-ignore booleanNot.alwaysFalse
-            return $this->methods[$name];
-        }
-
-        if (! $this->methods[$name]->referencesResolved) {
-            $methodScope = new Scope(
-                $scope->index,
-                new NodeTypesResolver,
-                new ScopeContext($this, $methodDefinition),
-                new FileNameResolver(
-                    class_exists($this->name)
-                        ? ClassReflector::make($this->name)->getNameContext()
-                        : tap(new NameContext(new Throwing), fn (NameContext $nc) => $nc->startNamespace()),
-                ),
-            );
-
-            FunctionLikeAstDefinitionBuilder::resolveFunctionParameterDefaults($methodScope, $this->methods[$name]);
-
-            FunctionLikeAstDefinitionBuilder::resolveFunctionReturnReferences($methodScope, $this->methods[$name]);
-
-            FunctionLikeAstDefinitionBuilder::resolveFunctionExceptions($methodScope, $this->methods[$name]);
-
-            $this->methods[$name]->referencesResolved = true;
-        }
-
-        return $this->methods[$name];
     }
 
     /**
