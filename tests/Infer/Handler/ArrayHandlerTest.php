@@ -41,8 +41,8 @@ class Foo {
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['foo']->type->toString())
-        ->toBe('(): array{b: string(foo), 0: array{c: string(w), a: int(123)}}');
+    expect($type->methods['foo']->getReturnType()->toString())
+        ->toBe('array{b: string(foo), 0: array{c: string(w), a: int(123)}}');
 });
 
 it('infers array spread from other methods #1026', function () {
@@ -69,8 +69,8 @@ class Foo {
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['foo']->type->toString())
-        ->toBe('(): array{test1: string(test1), test2: string(test2), test3: string(test3)}');
+    expect($type->methods['foo']->getReturnType()->toString())
+        ->toBe('array{test1: string(test1), test2: string(test2), test3: string(test3)}');
 });
 
 it('transforms a non-literal array spread as additional properties', function () {

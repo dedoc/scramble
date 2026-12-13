@@ -36,6 +36,130 @@ beforeEach(function () {
 /*
  * Late static binding
  */
+it('infers static class fetch through multiple levels of inheritance', function () {
+    $result = analyzeFile(<<<'PHP'
+<?php
+
+class A
+{
+    public static function foo()
+    {
+        return static::class;
+    }
+}
+
+class B extends A {}
+
+class C extends B {}
+PHP);
+
+    expect($result->getClassDefinition('A')->getMethodDefinition('foo')->getReturnType()->toString())->toBe('class-string<A>')
+        ->and($result->getClassDefinition('B')->getMethodDefinition('foo')->getReturnType()->toString())->toBe('class-string<B>')
+        ->and($result->getClassDefinition('C')->getMethodDefinition('foo')->getReturnType()->toString())->toBe('class-string<C>');
+});
+
+it('infers static class fetch through multiple levels of inheritance with B parent override', function () {
+    $result = analyzeFile(<<<'PHP'
+<?php
+
+class A
+{
+    public static function foo()
+    {
+        return static::class;
+    }
+}
+
+class B extends A
+{
+    public static function foo()
+    {
+        return parent::foo();
+    }
+}
+
+class C extends B {}
+PHP);
+
+    expect($result->getClassDefinition('A')->getMethodDefinition('foo')->getReturnType()->toString())->toBe('class-string<A>')
+        ->and($result->getClassDefinition('B')->getMethodDefinition('foo')->getReturnType()->toString())->toBe('class-string<B>')
+        ->and($result->getClassDefinition('C')->getMethodDefinition('foo')->getReturnType()->toString())->toBe('class-string<C>');
+});
+
+it('infers static class fetch through multiple levels of inheritance with B override', function () {
+    $result = analyzeFile(<<<'PHP'
+<?php
+
+class A
+{
+    public static function foo()
+    {
+        return static::class;
+    }
+}
+
+class B extends A
+{
+    public static function foo()
+    {
+        return A::foo();
+    }
+}
+
+class C extends B {}
+PHP);
+
+    expect($result->getClassDefinition('A')->getMethodDefinition('foo')->getReturnType()->toString())->toBe('class-string<A>')
+        ->and($result->getClassDefinition('B')->getMethodDefinition('foo')->getReturnType()->toString())->toBe('class-string<A>')
+        ->and($result->getClassDefinition('C')->getMethodDefinition('foo')->getReturnType()->toString())->toBe('class-string<A>');
+});
+
+it('infers self class fetch', function () {
+    $result = analyzeFile(<<<'PHP'
+<?php
+
+class A
+{
+    public static function foo()
+    {
+        return self::bar();
+    }
+
+    public static function baz()
+    {
+        return static::bar();
+    }
+
+    public static function bar()
+    {
+        return static::class;
+    }
+}
+
+class B extends A
+{
+    public static function bar()
+    {
+        return 42;
+    }
+}
+PHP);
+
+    expect($result->getClassDefinition('B')->getMethodDefinition('foo')->getReturnType()->toString())->toBe('class-string<B>')
+        ->and($result->getClassDefinition('B')->getMethodDefinition('baz')->getReturnType()->toString())->toBe('int(42)');
+});
+
+it('binds a cached parent method to a child without changing the original result', function () {
+    $foo = $this->index->getClass(Parent_ReferenceTypeResolverTest::class)->getMethodDefinition('foo');
+    $parentResult = $foo->getReturnType()->toString();
+    $child = $this->index->getClass(Child_ReferenceTypeResolverTest::class);
+    $bound = $foo->withCalledClass($child);
+
+    expect($parentResult)->toBe('class-string<'.Parent_ReferenceTypeResolverTest::class.'>')
+        ->and($bound->getReturnType()->toString())->toBe('class-string<'.$child->name.'>')
+        ->and($foo->getReturnType()->toString())->toBe($parentResult);
+});
+
 it('preserves late static binding when calling an overridden method via parent', function () {
     $type = getStatementType(Child_ReferenceTypeResolverTest::class.'::foo()');
 
@@ -230,9 +354,13 @@ class Consumer_ReferenceTypeResolverTest
 }
 PHP, [$counter]);
 
-    expect($result->getClassDefinition('Consumer_ReferenceTypeResolverTest'))
-        ->not->toBeNull()
-        ->and($counter->computeTypeResolutions)->toBe(1);
+    $method = $result->getClassDefinition('Consumer_ReferenceTypeResolverTest')->getMethodDefinition('callbacks');
+
+    expect($counter->computeTypeResolutions)->toBe(0);
+
+    $method->getReturnType();
+
+    expect($counter->computeTypeResolutions)->toBe(1);
 });
 
 class CountingMethodExtension_ReferenceTypeResolverTest implements MethodReturnTypeExtension

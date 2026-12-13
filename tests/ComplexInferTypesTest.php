@@ -10,7 +10,7 @@ EOD;
 
     $result = analyzeFile($code);
 
-    expect($result->getFunctionDefinition('foo')->type->getReturnType()->toString())->toBe('TA');
+    expect($result->getFunctionDefinition('foo')->getReturnType()->toString())->toBe('TA');
 });
 
 it('infers type from assignment', function () {
@@ -129,7 +129,7 @@ EOD;
 
     $result = analyzeFile($code);
 
-    expect($result->getFunctionDefinition('foo')->type->getReturnType()->toString())->toBe('string');
+    expect($result->getFunctionDefinition('foo')->getReturnType()->toString())->toBe('string');
 });
 
 it('infers class fetch type (#912)', function () {
@@ -145,5 +145,5 @@ EOD;
 
     $result = analyzeFile($code);
 
-    expect($result->getFunctionDefinition('foo')->type->getReturnType()->toString())->toBe('unknown');
+    expect($result->getFunctionDefinition('foo')->getReturnType()->toString())->toBe('unknown');
 });

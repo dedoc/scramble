@@ -433,7 +433,7 @@ class Bar {
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['foo']->type->toString())->toBe('(): int(2)');
+    expect($type->methods['foo']->getReturnType()->toString())->toBe('int(2)');
 })->skip('is it really that needed?');
 
 it('detects parent class calls cyclic reference', function () {
@@ -451,7 +451,7 @@ class Bar {
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['foo']->type->toString())->toBe('(): never');
+    expect($type->methods['foo']->getReturnType()->toString())->toBe('never');
 });
 
 it('detects indirect calls cyclic reference', function () {
@@ -467,7 +467,7 @@ class Foo {
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['foo']->type->toString())->toBe('(): unknown');
+    expect($type->methods['foo']->getReturnType()->toString())->toBe('unknown');
 });
 
 it('gets property type from parent class when constructed', function () {

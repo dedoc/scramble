@@ -47,7 +47,7 @@ it('unions enum match returns for a receiver with an unknown case', function () 
         }
     ');
 
-    expect($analysis->getFunctionDefinition('enumLabel')->type->getReturnType()->toString())
+    expect($analysis->getFunctionDefinition('enumLabel')->getReturnType()->toString())
         ->toBe('string(Draft article)|string(Published article)|string(Archived article)');
 });
 

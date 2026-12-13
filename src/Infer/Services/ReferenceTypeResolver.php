@@ -312,8 +312,8 @@ class ReferenceTypeResolver
 
         $arguments = new AutoResolvingArgumentTypeBag($scope, $type->arguments);
 
-        $isStaticCall = ! in_array($type->callee, StaticReference::KEYWORDS)
-            || (in_array($type->callee, StaticReference::KEYWORDS) && $scope->context->functionDefinition?->isStatic);
+        $isForwardingCall = in_array($type->callee, StaticReference::KEYWORDS, true);
+        $isStaticCall = ! $isForwardingCall || $scope->context->functionDefinition?->isStatic;
 
         // Assuming callee here can be only string of known name. Reality is more complex than
         // that, but it is fine for now.
@@ -347,17 +347,21 @@ class ReferenceTypeResolver
             }
         }
 
-        if (! $calleeDefinition = $this->index->getClass($contextualClassName)) {
+        if (! $lookupClass = $this->index->getClass($contextualClassName)) {
             return new UnknownType;
         }
 
-        if (! $methodDefinition = $calleeDefinition->getMethodDefinition($type->methodName, $scope)) {
+        if (! $method = $lookupClass->getMethodDefinition($type->methodName, $scope)) {
             return new NeverType;
         }
 
+        $calledClass = $isForwardingCall
+            ? ($scope->classDefinition() ?? $lookupClass)
+            : $lookupClass;
+
         return $this->finalizeStatic(
-            $this->getFunctionCallResult($methodDefinition, $arguments),
-            new ObjectType($contextualClassName), // @todo Generic can be here.
+            $this->getFunctionCallResult($method->withCalledClass($calledClass), $arguments),
+            new ObjectType($calledClass->name),
         );
     }
 

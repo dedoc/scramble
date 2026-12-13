@@ -167,23 +167,23 @@ function analyzeFile(
         $fileAst = FileParser::getInstance()->parseContent($code)->getStatements(),
     );
 
-    $classLikeNames = array_map(
-        fn (\PhpParser\Node\Stmt\ClassLike $cl) => $cl->name?->name,
-        (new \PhpParser\NodeFinder)->find(
-            $fileAst,
-            fn ($n) => $n instanceof \PhpParser\Node\Stmt\ClassLike,
-        ),
-    );
+    $classLikeNodes = [];
+    foreach ((new \PhpParser\NodeFinder)->find(
+        $fileAst,
+        fn ($n) => $n instanceof \PhpParser\Node\Stmt\ClassLike,
+    ) as $classLikeNode) {
+        if ($classLikeNode->namespacedName) {
+            $classLikeNodes[$classLikeNode->namespacedName->toString()] = $classLikeNode;
+        }
+    }
 
     foreach ($index->classesDefinitions as $classDefinition) {
-        if (! in_array($classDefinition->name, $classLikeNames)) {
+        if (! isset($classLikeNodes[$classDefinition->name])) {
             continue;
         }
         foreach ($classDefinition->methods as $name => $methodDefinition) {
-            $node = (new \PhpParser\NodeFinder)->findFirst(
-                $fileAst,
-                fn ($n) => $n instanceof \PhpParser\Node\Stmt\ClassMethod && $n->name->name === $name,
-            );
+            $declaringClassName = $methodDefinition->definingClassName ?? $classDefinition->name;
+            $node = ($classLikeNodes[$declaringClassName] ?? null)?->getMethod($name);
 
             if (! $node) {
                 continue;
@@ -196,11 +196,15 @@ function analyzeFile(
                 new FileNameResolver(new NameContext(new Throwing)),
                 $classDefinition,
             ))->build();
+            $classDefinition->methods[$name]->definingClassName = $declaringClassName;
         }
     }
 
-    // Should this be here? Index must be global?
-    resolveReferences($index, new ReferenceTypeResolver($index));
+    foreach ($index->functionsDefinitions as $function) {
+        if ($scope = $function->getScope()) {
+            FunctionLikeAstDefinitionBuilder::resolveFunctionParameterDefaults($scope, $function);
+        }
+    }
 
     return new AnalysisResult($index);
 }
@@ -215,33 +219,6 @@ function analyzeClass(string $className, array $extensions = []): AnalysisResult
     $infer->analyzeClass($className);
 
     return new AnalysisResult($infer->index);
-}
-
-function resolveReferences(Index $index, ReferenceTypeResolver $referenceResolver)
-{
-    foreach ($index->functionsDefinitions as $functionDefinition) {
-        $fnScope = new Scope(
-            $index,
-            new NodeTypesResolver,
-            new ScopeContext(functionDefinition: $functionDefinition),
-            new FileNameResolver(new NameContext(new Throwing)),
-        );
-        FunctionLikeAstDefinitionBuilder::resolveFunctionParameterDefaults($fnScope, $functionDefinition);
-        FunctionLikeAstDefinitionBuilder::resolveFunctionReturnReferences($fnScope, $functionDefinition);
-    }
-
-    foreach ($index->classesDefinitions as $classDefinition) {
-        foreach ($classDefinition->methods as $name => $methodDefinition) {
-            $methodScope = new Scope(
-                $index,
-                new NodeTypesResolver,
-                new ScopeContext($classDefinition, $methodDefinition),
-                new FileNameResolver(new NameContext(new Throwing)),
-            );
-            FunctionLikeAstDefinitionBuilder::resolveFunctionParameterDefaults($methodScope, $methodDefinition);
-            FunctionLikeAstDefinitionBuilder::resolveFunctionReturnReferences($methodScope, $methodDefinition);
-        }
-    }
 }
 
 function getStatementType(string $statement, array $extensions = []): ?Type

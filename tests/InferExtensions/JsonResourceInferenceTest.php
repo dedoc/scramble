@@ -70,7 +70,34 @@ it('infers static collection creation', function ($expression, $expectedType) {
         OverridenNewCollection_JsonResourceInferenceTest::class.'::collection([])',
         NoCollectedResourcCollection_JsonResourceInferenceTest::class.'<list{}>',
     ],
+    [
+        ForwardingCollection_JsonResourceInferenceTest::class.'::collection([])',
+        NoCollectedResourcCollection_JsonResourceInferenceTest::class.'<list{}>',
+    ],
+    [
+        DelegatingResource_JsonResourceInferenceTest::class.'::collection([])',
+        NoCollectedResourcCollection_JsonResourceInferenceTest::class.'<list{}>',
+    ],
 ]);
+class DelegatingResource_JsonResourceInferenceTest extends JsonResource
+{
+    public static function newCollection($resource)
+    {
+        return OverridenNewCollection_JsonResourceInferenceTest::collection($resource);
+    }
+}
+class ForwardingCollection_JsonResourceInferenceTest extends JsonResource
+{
+    public static function collection($resource)
+    {
+        return parent::collection($resource);
+    }
+
+    public static function newCollection($resource)
+    {
+        return new NoCollectedResourcCollection_JsonResourceInferenceTest($resource);
+    }
+}
 class OverridenNewCollection_JsonResourceInferenceTest extends JsonResource
 {
     public static function newCollection($resource)

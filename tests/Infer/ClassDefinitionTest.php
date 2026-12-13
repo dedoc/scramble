@@ -195,7 +195,7 @@ it('understands method calls type', function () {
     $type = analyzeFile(__DIR__.'/files/class_with_self_chain_calls_method.php')
         ->getClassDefinition('Foo');
 
-    expect($type->methods['bar']->type->toString())->toBe('(): int(1)');
+    expect($type->methods['bar']->getReturnType()->toString())->toBe('int(1)');
 });
 
 it('infers return type for custom eloquent collection methods that chain other methods', function () {
@@ -265,7 +265,7 @@ it('infers templated property fetch type', function () {
     $type = analyzeFile(__DIR__.'/files/class_with_property_fetch_in_method.php')
         ->getClassDefinition('Foo');
 
-    expect($type->methods['foo']->type->toString())->toBe('(): TProp');
+    expect($type->methods['foo']->getReturnType()->toString())->toBe('TProp');
 });
 
 it('generates template types without conflicts', function () {
@@ -279,8 +279,11 @@ class Foo {
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['getPropGetter']->type->toString())
-        ->toBe('<TProp1>(TProp1): <TProp2, TQ>(TProp2, TQ): list{TQ, TProp2, TProp}');
+    $method = $type->methods['getPropGetter'];
+
+    expect($method->type->arguments['prop']->toString())->toBe('TProp1')
+        ->and($method->getReturnType()->toString())
+        ->toBe('<TProp2, TQ>(TProp2, TQ): list{TQ, TProp2, TProp}');
 });
 
 it('generates definition for inheritance', function () {

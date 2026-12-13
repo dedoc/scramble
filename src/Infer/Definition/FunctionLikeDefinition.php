@@ -4,6 +4,7 @@ namespace Dedoc\Scramble\Infer\Definition;
 
 use Dedoc\Scramble\Infer\DefinitionBuilders\SelfOutTypeBuilder;
 use Dedoc\Scramble\Infer\Scope\Scope;
+use Dedoc\Scramble\Infer\Scope\ScopeContext;
 use Dedoc\Scramble\Infer\Services\ReferenceTypeResolver;
 use Dedoc\Scramble\Support\Type\FunctionType;
 use Dedoc\Scramble\Support\Type\Generic;
@@ -61,6 +62,19 @@ class FunctionLikeDefinition
     public function getScope(): ?Scope
     {
         return $this->scope;
+    }
+
+    public function withCalledClass(ClassDefinition $class): static
+    {
+        if (! $this->scope || $this->scope->classDefinition() === $class) {
+            return $this;
+        }
+
+        $method = clone $this;
+        $scope = clone $this->scope;
+        $scope->context = new ScopeContext($class, $method);
+
+        return $method->setScope($scope);
     }
 
     public function getReturnType(): Type

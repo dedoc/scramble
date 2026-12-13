@@ -24,10 +24,10 @@ class Foo {
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['bar']->type->toString())
-        ->toBe('(): int(2)')
-        ->and($type->methods['foo']->type->toString())
-        ->toBe('(): int(2)');
+    expect($type->methods['bar']->getReturnType()->toString())
+        ->toBe('int(2)')
+        ->and($type->methods['foo']->getReturnType()->toString())
+        ->toBe('int(2)');
 });
 
 it('correctly replaces templates without modifying type', function () {
@@ -62,8 +62,8 @@ class Foo {
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['foo']->type->toString())
-        ->toBe('(): unknown|int(1)');
+    expect($type->methods['foo']->getReturnType()->toString())
+        ->toBe('unknown|int(1)');
 });
 
 it('resolves an indirect reference', function () {
@@ -79,8 +79,8 @@ class Foo {
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['foo']->type->toString())
-        ->toBe('(): unknown');
+    expect($type->methods['foo']->getReturnType()->toString())
+        ->toBe('unknown');
 });
 
 it('resolves a cyclic reference introduced by template method call', function () {
@@ -94,8 +94,8 @@ class Foo {
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['foo']->type->toString())
-        ->toBe('<TQ>(TQ): unknown');
+    expect($type->methods['foo']->getReturnType()->toString())
+        ->toBe('unknown');
 });
 
 it('preserves an unresolved closure argument property without recursing', function () {
@@ -133,7 +133,7 @@ class Foo {
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['foo']->type->toString())->toBe('(): list{int(2), int(2)}');
+    expect($type->methods['foo']->getReturnType()->toString())->toBe('list{int(2), int(2)}');
 });
 
 it('resolves unknown references to unknowns in non-reference return types', function () {
@@ -149,7 +149,7 @@ class Foo {
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['foo']->type->toString())->toBe('(): list{int(2), never}');
+    expect($type->methods['foo']->getReturnType()->toString())->toBe('list{int(2), never}');
 });
 
 it('resolves a deep reference when encountered in self class', function () {
@@ -168,7 +168,7 @@ class Foo {
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['foo']->type->toString())->toBe('(): int(2)');
+    expect($type->methods['foo']->getReturnType()->toString())->toBe('int(2)');
 });
 
 it('resolves a reference from function', function () {
@@ -182,7 +182,7 @@ function bar () {
 }
 EOD)->getFunctionDefinition('foo');
 
-    expect($type->type->toString())->toBe('(): int(2)');
+    expect($type->getReturnType()->toString())->toBe('int(2)');
 });
 
 it('resolves references in unknowns after traversal', function () {
@@ -202,10 +202,10 @@ class PendingUnknownWithSelfReference
 }
 EOD)->getClassDefinition('PendingUnknownWithSelfReference');
 
-    expect($type->methods['returnSomeCall']->type->toString())
-        ->toBe('(): unknown')
-        ->and($type->methods['returnThis']->type->toString())
-        ->toBe('(): self');
+    expect($type->methods['returnSomeCall']->getReturnType()->toString())
+        ->toBe('unknown')
+        ->and($type->methods['returnThis']->getReturnType()->toString())
+        ->toBe('self');
 });
 
 it('resolves deep references in unknowns after traversal', function () {
@@ -223,8 +223,8 @@ class Foo
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['returnSomeCall']->type->toString())
-        ->toBe('(): unknown');
+    expect($type->methods['returnSomeCall']->getReturnType()->toString())
+        ->toBe('unknown');
 });
 
 it('handles usage of type annotation when resolved inferred type is unknown', function () {
@@ -243,6 +243,6 @@ class Foo
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['returnSomeCall']->type->toString())
-        ->toBe('(): SomeClass');
+    expect($type->methods['returnSomeCall']->getReturnType()->toString())
+        ->toBe('SomeClass');
 });
