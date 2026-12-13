@@ -780,7 +780,7 @@ it('resolves nested eager loads into dotted relation paths', function () {
 
     $resolvedType = ReferenceTypeResolver::getInstance()->resolve(new GlobalScope, $type);
 
-    expect($resolvedType->toString())->toBe('list{string(users), string(posts.comments), string(posts.user.team), string(author)}');
+    expect($resolvedType->toString())->toBe('list{string(users), string(posts), string(posts.comments), string(posts.user), string(posts.user.team), string(author)}');
 });
 
 it('resolves WithProperties phpdoc type', function () {

@@ -4,13 +4,13 @@ namespace Dedoc\Scramble\Support\InferExtensions;
 
 use Dedoc\Scramble\Support\Type\ArrayItemType_;
 use Dedoc\Scramble\Support\Type\ArrayMerge;
+use Dedoc\Scramble\Support\Type\ArrayValues;
 use Dedoc\Scramble\Support\Type\ConditionalType;
 use Dedoc\Scramble\Support\Type\EagerLoadRelationsList;
 use Dedoc\Scramble\Support\Type\FunctionType;
 use Dedoc\Scramble\Support\Type\Generic;
 use Dedoc\Scramble\Support\Type\KeyedArrayType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralStringType;
-use Dedoc\Scramble\Support\Type\ObjectType;
 use Dedoc\Scramble\Support\Type\PropertyFetch;
 use Dedoc\Scramble\Support\Type\SelfType;
 use Dedoc\Scramble\Support\Type\StringType;
@@ -33,19 +33,14 @@ trait BuildsEagerLoadMethodDefinitions
                 $tModel,
                 new LiteralStringType('relations'),
             ]),
-            new ConditionalType(
-                $tCallback,
-                new ObjectType(\Closure::class),
-                new KeyedArrayType([
-                    new ArrayItemType_(null, $tRelations),
-                ], isList: true),
+            new Generic(EagerLoadRelationsList::class, [
                 new ConditionalType(
                     $tRelations,
                     new StringType,
-                    new TemplateType('Arguments'),
-                    new Generic(EagerLoadRelationsList::class, [$tRelations]),
+                    new Generic(ArrayValues::class, [new TemplateType('Arguments')]),
+                    $tRelations,
                 ),
-            ),
+            ]),
         ]);
 
         return new ShallowFunctionDefinition(
@@ -78,8 +73,8 @@ trait BuildsEagerLoadMethodDefinitions
             new ConditionalType(
                 $tRelations,
                 new StringType,
-                new TemplateType('Arguments'),
-                new Generic(EagerLoadRelationsList::class, [$tRelations]),
+                new Generic(ArrayValues::class, [new TemplateType('Arguments')]),
+                $tRelations,
             ),
         ]);
 
@@ -104,12 +99,14 @@ trait BuildsEagerLoadMethodDefinitions
             $tRelations = new TemplateType('TRelations'),
         ];
 
-        $relationsType = new ConditionalType(
-            $tRelations,
-            new StringType,
-            new TemplateType('Arguments'),
-            new Generic(EagerLoadRelationsList::class, [$tRelations]),
-        );
+        $relationsType = new Generic(EagerLoadRelationsList::class, [
+            new ConditionalType(
+                $tRelations,
+                new StringType,
+                new Generic(ArrayValues::class, [new TemplateType('Arguments')]),
+                $tRelations,
+            ),
+        ]);
 
         return new ShallowFunctionDefinition(
             type: tap(new FunctionType(

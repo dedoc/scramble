@@ -26,13 +26,28 @@ class EagerLoadRelationsList implements ResolvingType
             return new KeyedArrayType([], isList: true);
         }
 
-        return new KeyedArrayType(
-            array_map(
-                fn (string $path) => new ArrayItemType_(null, new LiteralStringType($path)),
-                $this->flattenRelations($relationsType),
-            ),
-            isList: true,
-        );
+        return self::fromPaths($this->flattenRelations($relationsType));
+    }
+
+    /**
+     * Like Eloquent's with(), register each parent as a separate eager load.
+     *
+     * @param  list<string>  $paths
+     */
+    public static function fromPaths(array $paths): KeyedArrayType
+    {
+        $items = [];
+
+        foreach ($paths as $path) {
+            $prefix = '';
+            foreach (explode('.', $path) as $segment) {
+                $relation = $prefix.$segment;
+                $items[$relation] ??= new ArrayItemType_(null, new LiteralStringType($relation));
+                $prefix = $relation.'.';
+            }
+        }
+
+        return new KeyedArrayType(array_values($items), isList: true);
     }
 
     /**
@@ -46,11 +61,11 @@ class EagerLoadRelationsList implements ResolvingType
             if (is_string($item->key)) {
                 $path = $prefix.$item->key;
 
-                $nestedPaths = $item->value instanceof KeyedArrayType
-                    ? $this->flattenRelations($item->value, $path.'.')
-                    : [];
+                $paths[] = $path;
 
-                array_push($paths, ...($nestedPaths ?: [$path]));
+                if ($item->value instanceof KeyedArrayType) {
+                    array_push($paths, ...$this->flattenRelations($item->value, $path.'.'));
+                }
 
                 continue;
             }

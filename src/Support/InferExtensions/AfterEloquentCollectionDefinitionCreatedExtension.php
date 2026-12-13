@@ -6,6 +6,7 @@ use Dedoc\Scramble\Infer\Extensions\AfterClassDefinitionCreatedExtension;
 use Dedoc\Scramble\Infer\Extensions\Event\ClassDefinitionCreatedEvent;
 use Dedoc\Scramble\Support\Type\ArrayItemType_;
 use Dedoc\Scramble\Support\Type\ArrayMerge;
+use Dedoc\Scramble\Support\Type\ArrayValues;
 use Dedoc\Scramble\Support\Type\ConditionalType;
 use Dedoc\Scramble\Support\Type\EagerLoadRelationsList;
 use Dedoc\Scramble\Support\Type\FunctionType;
@@ -150,7 +151,7 @@ class AfterEloquentCollectionDefinitionCreatedExtension implements AfterClassDef
          *     array{
          *         relations: ArrayMerge<
          *             PropertyFetch<TModel, 'relations'>,
-         *             TRelations is string ? Arguments : EagerLoadRelationsList<TRelations>
+         *             EagerLoadRelationsList<(TRelations is string ? ArrayValues<Arguments> : TRelations)>
          *         >
          *     }
          * >
@@ -163,12 +164,14 @@ class AfterEloquentCollectionDefinitionCreatedExtension implements AfterClassDef
                         $tModel,
                         new LiteralStringType('relations'),
                     ]),
-                    new ConditionalType(
-                        $tRelations,
-                        new StringType,
-                        new TemplateType('Arguments'),
-                        new Generic(EagerLoadRelationsList::class, [$tRelations]),
-                    ),
+                    new Generic(EagerLoadRelationsList::class, [
+                        new ConditionalType(
+                            $tRelations,
+                            new StringType,
+                            new Generic(ArrayValues::class, [new TemplateType('Arguments')]),
+                            $tRelations,
+                        ),
+                    ]),
                 ])),
             ]),
         ]);
