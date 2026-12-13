@@ -356,10 +356,8 @@ class ReferenceTypeResolver
 
         $calledClass = $isForwardingCall ? ($scope->classDefinition() ?? $lookupClass) : $lookupClass;
 
-        $method = $isForwardingCall
-            ? $lookupClass->getUnboundMethodDefinition($type->methodName, $scope)
-                ?->calledOn($calledClass)
-            : $lookupClass->getMethodDefinition($type->methodName, $scope);
+        $method = $lookupClass->getUnboundMethodDefinition($type->methodName, $scope)
+            ?->calledOn($calledClass);
 
         if (! $method) {
             return new NeverType;
@@ -928,14 +926,7 @@ class ReferenceTypeResolver
              * to the receiver so self-out can specialize that Generic. Walking nested `self`/`static`
              * would rewrite collection templates and late-static returns.
              */
-            // Reflection can report native self as the declaring class.
-            $reflectedSelf = $callee->isBuiltFromReflection
-                && $calledOnType instanceof Generic
-                && $calledOnType->name === $callee->definingClassName
-                && $returnType::class === ObjectType::class
-                && $returnType->name === $calledOnType->name;
-
-            if ($reflectedSelf || ($returnType instanceof ObjectType && $returnType->name === StaticReference::SELF)) {
+            if ($returnType instanceof ObjectType && $returnType->name === StaticReference::SELF) {
                 $returnType = $calledOnType instanceof Generic
                     ? clone $calledOnType
                     : $calledOnType;

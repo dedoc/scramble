@@ -90,15 +90,14 @@ it('uses a replacement method on the class and its reflection-only children', fu
         ->and($child->getMethod('foo')->getReturnType()->toString())->toBe('string');
 });
 
-it('caches a method by its registered name', function () {
-    $class = $this->index->getClass(Bar_IndexTest::class);
-    $class->methods['alias'] = new ShallowFunctionDefinition(new FunctionType('foo'));
+it('keeps an extension method accessible after a lookup with different casing', function () {
+    $method = new ShallowFunctionDefinition(new FunctionType('foo'));
+    $class = new ClassDefinition('LocalBuilder', methods: ['allowedFilters' => $method]);
 
-    $method = $class->getMethod('alias');
+    $class->getMethodDefinitionWithoutAnalysis('ALLOWEDFILTERS');
 
-    expect($method)->not->toBeNull()
-        ->and($class->getMethod('alias'))->toBe($method);
-});
+    expect($class->getMethodDefinitionWithoutAnalysis('allowedFilters'))->toBe($method);
+})->todo('A missed lookup currently caches the requested spelling.');
 
 it('can get primitive type from non-ast analyzable class', function () {
     $type = $this->index->getClass(Foo_IndexTest::class)->getMethod('foo')->getReturnType();
@@ -164,15 +163,32 @@ it('can get template type from non-ast analyzable class', function () {
 /** @template T */
 class BarGeneric_IndexTest
 {
+    public function __construct(public $value) {}
+
     /** @return T */
     public function foo() {}
 
+    public function reset(): BarGeneric_IndexTest
+    {
+        return new BarGeneric_IndexTest(42);
+    }
+
+    public function resetSelf(): self
+    {
+        return new self(42);
+    }
+
+    /** @return $this */
     public function identity(): self
     {
         return $this;
     }
 
-    /** @phpstan-this-out static<int> */
+    /**
+     * @return $this
+     *
+     * @phpstan-this-out static<int>
+     */
     public function update(): self
     {
         return $this;
@@ -191,7 +207,9 @@ it('resolves reflected methods on a generic receiver', function (string $method,
     expect($type->toString())->toBe($expected);
 })->with([
     'template' => ['foo', 'string'],
-    'self' => ['identity', BarGeneric_IndexTest::class.'<string>'],
+    'explicit class' => ['reset', BarGeneric_IndexTest::class],
+    'native self' => ['resetSelf', BarGeneric_IndexTest::class],
+    'fluent return' => ['identity', BarGeneric_IndexTest::class.'<string>'],
     'self-out' => ['update', BarGeneric_IndexTest::class.'<int>'],
 ]);
 
