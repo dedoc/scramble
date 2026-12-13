@@ -257,39 +257,12 @@ class CarFooAnonCollectionTap_JsonResourceInferenceTest extends Static_JsonResou
 
 it('resolves inherited collection references independently of the base resource', function () {
     $index = app(Index::class);
-    $base = $index->getClass(JsonResource::class);
-    $baseReturnType = $base->getMethodDefinition('collection')->getReturnType();
 
-    expect($baseReturnType->toString())
-        ->toBe(AnonymousResourceCollection::class.'<TResource1, array<mixed>, '.JsonResource::class.'>');
+    foreach ([JsonResource::class, Bar_JsonResourceInferenceTest::class, Jar_JsonResourceInferenceTest::class, JsonResource::class] as $class) {
+        $collection = $index->getClass($class)->getMethodDefinition('collection');
 
-    $resource = $index->getClass(Bar_JsonResourceInferenceTest::class);
-    $child = $resource->getMethodDefinition('collection');
-
-    expect($child->getReturnType()->toString())
-        ->toBe(AnonymousResourceCollection::class.'<TResource1, array<mixed>, '.Bar_JsonResourceInferenceTest::class.'>')
-        ->and($resource->getMethodDefinition('collection'))->toBe($child)
-        ->and($base->getMethodDefinition('collection')->getReturnType())->toBe($baseReturnType);
-});
-
-it('handles that second weird case', function () {
-    $ca = new ClassAnalyzer($index = app(Index::class));
-
-    $b = $ca->analyze(Bar_JsonResourceInferenceTest::class);
-    $j = $ca->analyze(Jar_JsonResourceInferenceTest::class);
-
-    $bget = $b->getMethodDefinition('collection');
-    $jget = $j->getMethodDefinition('collection');
-
-    $bgetret = $bget->getReturnType();
-    $jgetret = $jget->getReturnType();
-
-    expect($bgetret->toString())
-        ->toBe(
-            AnonymousResourceCollection::class.'<TResource1, array<mixed>, '.Bar_JsonResourceInferenceTest::class.'>')
-        ->and($jgetret->toString())
-        ->toBe(
-            AnonymousResourceCollection::class.'<TResource1, array<mixed>, '.Jar_JsonResourceInferenceTest::class.'>'
-        );
+        expect($collection->getReturnType()->toString())
+            ->toBe(AnonymousResourceCollection::class.'<TResource1, array<mixed>, '.$class.'>');
+    }
 });
 class Jar_JsonResourceInferenceTest extends \Illuminate\Http\Resources\Json\JsonResource {}

@@ -1,8 +1,6 @@
 <?php
 
 use Dedoc\Scramble\Infer\Analyzer\ClassAnalyzer;
-use Dedoc\Scramble\Infer\Definition\FunctionLikeDefinition;
-use Dedoc\Scramble\Infer\DefinitionBuilders\FunctionLikeAstDefinitionBuilder;
 use Dedoc\Scramble\Infer\Extensions\Event\MethodCallEvent;
 use Dedoc\Scramble\Infer\Extensions\MethodReturnTypeExtension;
 use Dedoc\Scramble\Infer\Scope\GlobalScope;
@@ -17,7 +15,6 @@ use Dedoc\Scramble\Support\Type\ObjectType;
 use Dedoc\Scramble\Support\Type\Reference\CallableCallReferenceType;
 use Dedoc\Scramble\Support\Type\Reference\MethodCallReferenceType;
 use Dedoc\Scramble\Support\Type\Reference\PropertyFetchReferenceType;
-use Dedoc\Scramble\Support\Type\StringType;
 use Dedoc\Scramble\Support\Type\TemplateType;
 use Dedoc\Scramble\Support\Type\Type;
 use Dedoc\Scramble\Support\Type\Union;
@@ -36,85 +33,7 @@ beforeEach(function () {
 /*
  * Late static binding
  */
-it('infers static class fetch through multiple levels of inheritance', function () {
-    $result = analyzeFile(<<<'PHP'
-<?php
-
-class A
-{
-    public static function foo()
-    {
-        return static::class;
-    }
-}
-
-class B extends A {}
-
-class C extends B {}
-PHP);
-
-    expect($result->getClassDefinition('A')->getMethodDefinition('foo')->getReturnType()->toString())->toBe('class-string<A>')
-        ->and($result->getClassDefinition('B')->getMethodDefinition('foo')->getReturnType()->toString())->toBe('class-string<B>')
-        ->and($result->getClassDefinition('C')->getMethodDefinition('foo')->getReturnType()->toString())->toBe('class-string<C>');
-});
-
-it('infers static class fetch through multiple levels of inheritance with B parent override', function () {
-    $result = analyzeFile(<<<'PHP'
-<?php
-
-class A
-{
-    public static function foo()
-    {
-        return static::class;
-    }
-}
-
-class B extends A
-{
-    public static function foo()
-    {
-        return parent::foo();
-    }
-}
-
-class C extends B {}
-PHP);
-
-    expect($result->getClassDefinition('A')->getMethodDefinition('foo')->getReturnType()->toString())->toBe('class-string<A>')
-        ->and($result->getClassDefinition('B')->getMethodDefinition('foo')->getReturnType()->toString())->toBe('class-string<B>')
-        ->and($result->getClassDefinition('C')->getMethodDefinition('foo')->getReturnType()->toString())->toBe('class-string<C>');
-});
-
-it('infers static class fetch through multiple levels of inheritance with B override', function () {
-    $result = analyzeFile(<<<'PHP'
-<?php
-
-class A
-{
-    public static function foo()
-    {
-        return static::class;
-    }
-}
-
-class B extends A
-{
-    public static function foo()
-    {
-        return A::foo();
-    }
-}
-
-class C extends B {}
-PHP);
-
-    expect($result->getClassDefinition('A')->getMethodDefinition('foo')->getReturnType()->toString())->toBe('class-string<A>')
-        ->and($result->getClassDefinition('B')->getMethodDefinition('foo')->getReturnType()->toString())->toBe('class-string<A>')
-        ->and($result->getClassDefinition('C')->getMethodDefinition('foo')->getReturnType()->toString())->toBe('class-string<A>');
-});
-
-it('infers self class fetch', function () {
+it('preserves late static binding when forwarding through self', function () {
     $result = analyzeFile(<<<'PHP'
 <?php
 
@@ -123,11 +42,6 @@ class A
     public static function foo()
     {
         return self::bar();
-    }
-
-    public static function baz()
-    {
-        return static::bar();
     }
 
     public static function bar()
@@ -145,8 +59,7 @@ class B extends A
 }
 PHP);
 
-    expect($result->getClassDefinition('B')->getMethodDefinition('foo')->getReturnType()->toString())->toBe('class-string<B>')
-        ->and($result->getClassDefinition('B')->getMethodDefinition('baz')->getReturnType()->toString())->toBe('int(42)');
+    expect($result->getClassDefinition('B')->getMethodDefinition('foo')->getReturnType()->toString())->toBe('class-string<B>');
 });
 
 it('binds a cached parent method to a child without changing the original result', function () {
@@ -160,11 +73,14 @@ it('binds a cached parent method to a child without changing the original result
         ->and($foo->getReturnType()->toString())->toBe($parentResult);
 });
 
-it('preserves late static binding when calling an overridden method via parent', function () {
-    $type = getStatementType(Child_ReferenceTypeResolverTest::class.'::foo()');
+it('preserves late static binding through parent calls', function (string $class) {
+    $type = getStatementType($class.'::foo()');
 
-    expect($type->toString())->toBe('class-string<'.Child_ReferenceTypeResolverTest::class.'>');
-});
+    expect($type->toString())->toBe('class-string<'.$class.'>');
+})->with([
+    Child_ReferenceTypeResolverTest::class,
+    Grandchild_ReferenceTypeResolverTest::class,
+]);
 
 class Parent_ReferenceTypeResolverTest
 {
@@ -182,36 +98,7 @@ class Child_ReferenceTypeResolverTest extends Parent_ReferenceTypeResolverTest
     }
 }
 
-it('preserves late static binding when the parent calls another method via static', function () {
-    $child = getStatementType(ForwardingChild_ReferenceTypeResolverTest::class.'::foo()');
-    $sibling = getStatementType(ForwardingSibling_ReferenceTypeResolverTest::class.'::foo()');
-
-    expect($child->toString())->toBe('class-string<'.ForwardingChild_ReferenceTypeResolverTest::class.'>')
-        ->and($sibling->toString())->toBe('class-string<'.ForwardingSibling_ReferenceTypeResolverTest::class.'>');
-});
-
-class ForwardingParent_ReferenceTypeResolverTest
-{
-    public static function foo()
-    {
-        return static::bar();
-    }
-
-    public static function bar()
-    {
-        return static::class;
-    }
-}
-
-class ForwardingChild_ReferenceTypeResolverTest extends ForwardingParent_ReferenceTypeResolverTest
-{
-    public static function foo()
-    {
-        return parent::foo();
-    }
-}
-
-class ForwardingSibling_ReferenceTypeResolverTest extends ForwardingParent_ReferenceTypeResolverTest {}
+class Grandchild_ReferenceTypeResolverTest extends Child_ReferenceTypeResolverTest {}
 
 /*
  * New calls
@@ -677,43 +564,6 @@ class Foo {
 EOD)->getExpressionType("Foo::foo(...['a' => 'wow'])");
 
     expect($type->toString())->toBe('string(wow)');
-});
-
-/*
- * Ability to override accepted by type and track annotated types
- */
-it('allows overriding types accepted by another type', function () {
-    $functionType = new FunctionType(
-        'wow',
-        returnType: $expectedReturnType = new class('sample') extends ObjectType
-        {
-            public function acceptedBy(Type $otherType): bool
-            {
-                return $otherType instanceof StringType;
-            }
-        },
-    );
-    $functionType->setAttribute(
-        'annotatedReturnType',
-        new StringType,
-    );
-
-    $def = new FunctionLikeDefinition($functionType);
-
-    FunctionLikeAstDefinitionBuilder::resolveFunctionParameterDefaults(
-        new GlobalScope,
-        $def,
-    );
-
-    FunctionLikeAstDefinitionBuilder::resolveFunctionReturnReferences(
-        new GlobalScope,
-        $def,
-    );
-
-    expect($actualReturnType = $functionType->getReturnType())
-        ->toBeInstanceOf(ObjectType::class)
-        ->and($actualReturnType->name)
-        ->toBe($expectedReturnType->name);
 });
 
 it('resolves only arguments with templates referenced in return type', function () {

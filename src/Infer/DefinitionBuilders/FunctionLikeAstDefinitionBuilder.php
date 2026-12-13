@@ -354,15 +354,6 @@ class FunctionLikeAstDefinitionBuilder implements FunctionLikeDefinitionBuilder
         }
     }
 
-    public static function resolveFunctionReturnReferences(Scope $scope, FunctionLikeDefinition $functionLikeDefinition): void
-    {
-        $functionType = $functionLikeDefinition->type;
-
-        $returnType = $functionType->getReturnType();
-        $resolvedReference = ReferenceTypeResolver::getInstance()->resolve($scope, $returnType);
-        $functionType->setReturnType($resolvedReference);
-    }
-
     public static function resolveFunctionParameterDefaults(Scope $scope, FunctionLikeDefinition $functionLikeDefinition): void
     {
         $referenceTypeResolver = ReferenceTypeResolver::getInstance();

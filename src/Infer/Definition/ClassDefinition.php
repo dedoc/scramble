@@ -173,8 +173,6 @@ class ClassDefinition implements ClassDefinitionContract
             return null;
         }
 
-        // No worries here, methods built from a reflection are returning `true`
-        // for $method->isFullyAnalyzed() so never fall into AST analysis
         if (! $method->isFullyAnalyzed()) {
             $method = (new MethodAnalyzer($scope->index, $this))->analyze($method, $indexBuilders, $withSideEffects);
         }
