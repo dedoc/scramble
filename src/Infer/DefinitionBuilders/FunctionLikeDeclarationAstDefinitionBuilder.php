@@ -49,7 +49,10 @@ class FunctionLikeDeclarationAstDefinitionBuilder implements FunctionLikeDefinit
             return new UnknownType;
         }
 
-        $type = TypeHelper::createTypeFromTypeNode($returnType);
+        $type = TypeHelper::createTypeFromTypeNode(
+            $returnType,
+            declaringClass: $this->node instanceof ClassMethod ? $this->classDefinition?->name : null,
+        );
 
         if ($type instanceof ObjectType
             && $type->name === StaticReference::PARENT

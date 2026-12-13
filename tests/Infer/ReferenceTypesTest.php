@@ -24,9 +24,9 @@ class Foo {
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['bar']->type->toString())
+    expect($type->getMethod('bar')->type->toString())
         ->toBe('(): int(2)')
-        ->and($type->methods['foo']->type->toString())
+        ->and($type->getMethod('foo')->type->toString())
         ->toBe('(): int(2)');
 });
 
@@ -62,7 +62,7 @@ class Foo {
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['foo']->type->toString())
+    expect($type->getMethod('foo')->type->toString())
         ->toBe('(): unknown|int(1)');
 });
 
@@ -79,7 +79,7 @@ class Foo {
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['foo']->type->toString())
+    expect($type->getMethod('foo')->type->toString())
         ->toBe('(): unknown');
 });
 
@@ -94,7 +94,7 @@ class Foo {
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['foo']->type->toString())
+    expect($type->getMethod('foo')->type->toString())
         ->toBe('<TQ>(TQ): unknown');
 });
 
@@ -109,7 +109,7 @@ class Foo {
 }
 EOD)->getClassDefinition('Foo');
 
-    $closure = $type->methods['foo']->getReturnType();
+    $closure = $type->getMethod('foo')->getReturnType();
 
     expect($closure)->toBeInstanceOf(FunctionType::class);
 
@@ -133,7 +133,7 @@ class Foo {
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['foo']->type->toString())->toBe('(): list{int(2), int(2)}');
+    expect($type->getMethod('foo')->type->toString())->toBe('(): list{int(2), int(2)}');
 });
 
 it('resolves unknown references to unknowns in non-reference return types', function () {
@@ -149,7 +149,7 @@ class Foo {
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['foo']->type->toString())->toBe('(): list{int(2), never}');
+    expect($type->getMethod('foo')->type->toString())->toBe('(): list{int(2), never}');
 });
 
 it('resolves a deep reference when encountered in self class', function () {
@@ -168,7 +168,7 @@ class Foo {
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['foo']->type->toString())->toBe('(): int(2)');
+    expect($type->getMethod('foo')->type->toString())->toBe('(): int(2)');
 });
 
 it('resolves a reference from function', function () {
@@ -202,9 +202,9 @@ class PendingUnknownWithSelfReference
 }
 EOD)->getClassDefinition('PendingUnknownWithSelfReference');
 
-    expect($type->methods['returnSomeCall']->type->toString())
+    expect($type->getMethod('returnSomeCall')->type->toString())
         ->toBe('(): unknown')
-        ->and($type->methods['returnThis']->type->toString())
+        ->and($type->getMethod('returnThis')->type->toString())
         ->toBe('(): self');
 });
 
@@ -223,7 +223,7 @@ class Foo
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['returnSomeCall']->type->toString())
+    expect($type->getMethod('returnSomeCall')->type->toString())
         ->toBe('(): unknown');
 });
 
@@ -243,6 +243,6 @@ class Foo
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['returnSomeCall']->type->toString())
+    expect($type->getMethod('returnSomeCall')->type->toString())
         ->toBe('(): SomeClass');
 });

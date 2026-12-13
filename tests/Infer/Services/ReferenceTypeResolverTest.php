@@ -36,6 +36,59 @@ beforeEach(function () {
 /*
  * Late static binding
  */
+it('preserves late static binding when calling an overridden method via parent', function (string $class) {
+    $type = getStatementType($class.'::foo()');
+
+    expect($type->toString())->toBe('class-string<'.$class.'>');
+})->with([Child_ReferenceTypeResolverTest::class, GrandChild_ReferenceTypeResolverTest::class]);
+
+it('caches each implementation separately for the called class', function () {
+    $parent = $this->index->getClass(Parent_ReferenceTypeResolverTest::class);
+    $child = $this->index->getClass(Child_ReferenceTypeResolverTest::class);
+
+    $bound = $parent->getMethod('foo');
+    $implementation = $parent->getUnboundMethodDefinition('foo');
+    $method = $implementation->calledOn($child);
+
+    expect($method->getReturnType()->toString())->toBe('class-string<'.$child->name.'>')
+        ->and($implementation->calledOn($parent))->toBe($bound)
+        ->and($bound->calledOn($child))->toBe($method)
+        ->and($child->getMethod('foo'))->not->toBe($method);
+});
+
+it('keeps nullable self relative to the declaring class when forwarding to parent', function () {
+    $type = getStatementType(Child_ReferenceTypeResolverTest::class.'::viaParent()');
+
+    expect($type->toString())->toBe(Parent_ReferenceTypeResolverTest::class);
+});
+
+class Parent_ReferenceTypeResolverTest
+{
+    public static function foo()
+    {
+        return static::class;
+    }
+
+    public static function make(): ?self
+    {
+        return new self;
+    }
+}
+
+class Child_ReferenceTypeResolverTest extends Parent_ReferenceTypeResolverTest
+{
+    public static function foo()
+    {
+        return parent::foo();
+    }
+
+    public static function viaParent()
+    {
+        return parent::make();
+    }
+}
+
+class GrandChild_ReferenceTypeResolverTest extends Child_ReferenceTypeResolverTest {}
 
 /*
  * New calls
@@ -178,9 +231,12 @@ class Consumer_ReferenceTypeResolverTest
 }
 PHP, [$counter]);
 
-    expect($result->getClassDefinition('Consumer_ReferenceTypeResolverTest'))
-        ->not->toBeNull()
-        ->and($counter->computeTypeResolutions)->toBe(1);
+    $consumer = $result->getClassDefinition('Consumer_ReferenceTypeResolverTest');
+    expect($counter->computeTypeResolutions)->toBe(0);
+
+    $consumer->getMethod('callbacks')->getReturnType();
+
+    expect($counter->computeTypeResolutions)->toBe(1);
 });
 
 class CountingMethodExtension_ReferenceTypeResolverTest implements MethodReturnTypeExtension
@@ -410,6 +466,7 @@ it('infers static method calls on child class', function (string $method, string
     ['selfMethodCall', 'string(foo)'],
     ['staticMethodCall', 'string(bar)'],
     ['parentMethodCall', 'string(foo)'],
+    ['forwardedThisCall', 'string(bar)'],
 ]);
 
 it('infers static class fetch on parent', function (string $method, string $expectedType) {

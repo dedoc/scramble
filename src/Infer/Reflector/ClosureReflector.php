@@ -157,8 +157,6 @@ class ClosureReflector
         Infer\DefinitionBuilders\FunctionLikeAstDefinitionBuilder::resolveFunctionReturnReferences($scope, $closureDefinition);
         Infer\DefinitionBuilders\FunctionLikeAstDefinitionBuilder::resolveFunctionExceptions($scope, $closureDefinition);
 
-        $closureDefinition->referencesResolved = true;
-
         return $closureDefinition;
     }
 }

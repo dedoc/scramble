@@ -43,7 +43,7 @@ class ClassAnalyzer
             name: $name,
             templateTypes: $parentDefinition?->templateTypes ?: [],
             properties: array_map(fn ($pd) => clone $pd, $parentDefinition?->properties ?: []),
-            methods: array_map(fn ($md) => $md->copyFromParent(), $parentDefinition?->methods ?: []),
+            methods: $parentDefinition?->copyMethodsForChild() ?? [],
             parentFqn: $parentName,
         );
 
@@ -130,8 +130,6 @@ class ClassAnalyzer
                 visibility: PropertyVisibility::Public,
             );
         }
-
-        $classDefinition->setIndex($this->index);
 
         $this->index->registerClassDefinition($classDefinition);
 

@@ -53,6 +53,11 @@ class Foo
         return 'foo';
     }
 
+    public function forwardedThisCall()
+    {
+        return $this->someMethod();
+    }
+
     public function selfMethodCall()
     {
         return self::someMethod();

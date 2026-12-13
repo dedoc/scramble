@@ -71,6 +71,24 @@ it('infers static collection creation', function ($expression, $expectedType) {
         NoCollectedResourcCollection_JsonResourceInferenceTest::class.'<list{}>',
     ],
 ]);
+
+it('keeps collection types independent after resolving the base resource', function () {
+    app(Index::class)->getClass(JsonResource::class)->getMethodDefinition('collection');
+
+    foreach ([ForwardingResource_JsonResourceInferenceTest::class, Jar_JsonResourceInferenceTest::class] as $class) {
+        expect(getStatementType($class.'::collection([])')->toString())
+            ->toBe(AnonymousResourceCollection::class.'<list{}, array<mixed>, '.$class.'>');
+    }
+});
+
+class ForwardingResource_JsonResourceInferenceTest extends JsonResource
+{
+    public static function collection($resource)
+    {
+        return parent::collection($resource);
+    }
+}
+
 class OverridenNewCollection_JsonResourceInferenceTest extends JsonResource
 {
     public static function newCollection($resource)

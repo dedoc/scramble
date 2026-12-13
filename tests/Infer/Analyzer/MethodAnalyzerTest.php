@@ -26,6 +26,7 @@ it('analyzes exceptions annotations on method call', function (string $class) {
     [MethodCallOnParameter_MethodAnalyzerTest::class],
     [StaticMethodCall_MethodAnalyzerTest::class],
     [StaticMethodCallSelf_MethodAnalyzerTest::class],
+    [InheritedStaticMethodCallSelf_MethodAnalyzerTest::class],
 ]);
 
 class MethodCall_MethodAnalyzerTest
@@ -92,5 +93,10 @@ class StaticMethodCallSelf_MethodAnalyzerTest
     /**
      * @throws HttpException
      */
+    public static function bar() {}
+}
+
+class InheritedStaticMethodCallSelf_MethodAnalyzerTest extends StaticMethodCallSelf_MethodAnalyzerTest
+{
     public static function bar() {}
 }

@@ -153,7 +153,7 @@ class UnpackedParameters {
 PHP);
 
     $class = $analysis->getClassDefinition('UnpackedParameters');
-    $type = $class->methods['unpack']->type->getReturnType();
+    $type = $class->getMethod('unpack')->getReturnType();
 
     expect($type)->toBeInstanceOf(KeyedArrayType::class)
         ->and($type->toString())->toBe('list{TFirst, TSecond}')

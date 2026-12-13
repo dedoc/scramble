@@ -2,6 +2,7 @@
 
 namespace Dedoc\Scramble\Infer\Definition;
 
+use Dedoc\Scramble\Infer\DefinitionBuilders\SelfOutTypeBuilder;
 use Dedoc\Scramble\Infer\Flow\Nodes;
 use Dedoc\Scramble\Infer\FlowBuilder;
 use Dedoc\Scramble\Infer\Scope\Scope;
@@ -12,6 +13,7 @@ use Dedoc\Scramble\Support\Type\TemplateType;
 use Dedoc\Scramble\Support\Type\Type;
 use Dedoc\Scramble\Support\Type\UnknownType;
 use PhpParser\Node\FunctionLike;
+use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\NodeTraverser;
 
 class FunctionLikeAstDefinition extends FunctionLikeDefinition
@@ -58,6 +60,11 @@ class FunctionLikeAstDefinition extends FunctionLikeDefinition
     public function setScope(Scope $scope): self
     {
         $this->scope = $scope;
+
+        if ($this->astNode instanceof ClassMethod) {
+            $this->selfOutType = null;
+            $this->selfOutTypeBuilder = new SelfOutTypeBuilder($scope, $this->astNode);
+        }
 
         return $this;
     }
@@ -112,7 +119,7 @@ class FunctionLikeAstDefinition extends FunctionLikeDefinition
         if ($returnDeclarationType instanceof ObjectType
             && $returnDeclarationType->name === StaticReference::STATIC
             && $inferredReturnType instanceof Generic
-            && $inferredReturnType->name === $this->definingClassName) {
+            && $inferredReturnType->name === $this->getScope()->classDefinition()?->name) {
             return tap($inferredReturnType->clone(), fn (Generic $type) => $type->name = StaticReference::STATIC);
         }
 
