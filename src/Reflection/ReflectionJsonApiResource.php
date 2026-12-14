@@ -4,6 +4,7 @@ namespace Dedoc\Scramble\Reflection;
 
 use Dedoc\Scramble\Infer;
 use Dedoc\Scramble\Infer\Definition\ClassDefinition;
+use Dedoc\Scramble\Infer\Definition\FunctionLikeAstDefinition;
 use Dedoc\Scramble\Infer\Scope\GlobalScope;
 use Dedoc\Scramble\Infer\Services\ReferenceTypeResolver;
 use Dedoc\Scramble\Support\Helpers\JsonResourceHelper;
@@ -161,17 +162,20 @@ class ReflectionJsonApiResource
 
     public function getIdType(InferType\Generic $type): InferType\Type
     {
-        if (! $modelType = $this->getModelTypeFromInstanceOrDeclaration($type)) {
-            return new InferType\StringType;
+        $idType = new InferType\StringType;
+
+        if ($modelType = $this->getModelTypeFromInstanceOrDeclaration($type)) {
+            if (ReflectionModel::createForClass($modelType->name)->isKeyUuid()) {
+                $idType->setAttribute('format', 'uuid');
+            }
         }
 
-        return tap(new InferType\StringType, function ($t) use ($modelType) {
-            $isUuid = ReflectionModel::createForClass($modelType->name)->isKeyUuid();
+        $toId = $this->definition->getMethodDefinition('toId');
+        if ($toId instanceof FunctionLikeAstDefinition && $toId->definingClassName !== JsonApiResource::class) {
+            $idType->setAttribute('docNode', $toId->getAstNode()->getAttribute('parsedPhpDoc'));
+        }
 
-            if ($isUuid) {
-                $t->setAttribute('format', 'uuid');
-            }
-        });
+        return $idType;
     }
 
     /**

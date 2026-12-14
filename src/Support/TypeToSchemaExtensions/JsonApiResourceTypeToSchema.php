@@ -43,16 +43,8 @@ class JsonApiResourceTypeToSchema extends JsonResourceTypeToSchema
 
         $reflection = ReflectionJsonApiResource::createForClass($type->name);
 
-        $schema = (new OpenApiType\ObjectType)
-            ->addProperty(
-                'id',
-                $this->openApiTransformer->transform($reflection->getIdType($type)),
-            )
-            ->addProperty(
-                'type',
-                $this->openApiTransformer->transform($reflection->getTypeType($type)),
-            )
-            ->setRequired(['id', 'type']);
+        /** @var OpenApiType\ObjectType $schema */
+        $schema = $this->openApiTransformer->transform($this->buildIdentifierType($type));
 
         $this->attachAttributes($schema, $reflection);
         $this->attachRelationships($schema, $reflection);
@@ -91,7 +83,7 @@ class JsonApiResourceTypeToSchema extends JsonResourceTypeToSchema
         }
 
         $items = array_map(function ($relationship) {
-            $identifierType = $this->buildRelationshipIdentifierType($this->normalizeType($relationship->resourceType));
+            $identifierType = $this->buildIdentifierType($this->normalizeType($relationship->resourceType));
 
             $value = $relationship->isCollection
                 ? new KeyedArrayType([new ArrayItemType_('data', new ArrayType($identifierType))])
@@ -128,13 +120,13 @@ class JsonApiResourceTypeToSchema extends JsonResourceTypeToSchema
             ->addRequired(['meta']);
     }
 
-    private function buildRelationshipIdentifierType(Generic $relationshipType): KeyedArrayType
+    private function buildIdentifierType(Generic $resourceType): KeyedArrayType
     {
-        $reflection = ReflectionJsonApiResource::createForClass($relationshipType->name);
+        $reflection = ReflectionJsonApiResource::createForClass($resourceType->name);
 
         return new KeyedArrayType([
-            new ArrayItemType_('id', $reflection->getIdType($relationshipType)),
-            new ArrayItemType_('type', $reflection->getTypeType($relationshipType)),
+            new ArrayItemType_('id', $reflection->getIdType($resourceType)),
+            new ArrayItemType_('type', $reflection->getTypeType($resourceType)),
         ]);
     }
 
