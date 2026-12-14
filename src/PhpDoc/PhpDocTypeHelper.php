@@ -17,6 +17,8 @@ use Dedoc\Scramble\Support\Type\Literal\LiteralBooleanType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralIntegerType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralStringType;
 use Dedoc\Scramble\Support\Type\MixedType;
+use Dedoc\Scramble\Support\Type\NonEmptyArrayType;
+use Dedoc\Scramble\Support\Type\NonEmptyStringType;
 use Dedoc\Scramble\Support\Type\NullType;
 use Dedoc\Scramble\Support\Type\ObjectType;
 use Dedoc\Scramble\Support\Type\SelfType;
@@ -93,14 +95,20 @@ class PhpDocTypeHelper
         }
 
         if ($type instanceof GenericTypeNode) {
-            if ($type->type->name === 'array') {
+            if (in_array($type->type->name, ['array', 'non-empty-array'], true)) {
+                $arrayClass = $type->type->name === 'non-empty-array' ? NonEmptyArrayType::class : ArrayType::class;
+
+                if (count($type->genericTypes) === 0) {
+                    return new $arrayClass;
+                }
+
                 if (count($type->genericTypes) === 1) {
-                    return new ArrayType(
+                    return new $arrayClass(
                         value: static::toType($type->genericTypes[0]),
                     );
                 }
 
-                return new ArrayType(
+                return new $arrayClass(
                     value: static::toType($type->genericTypes[1]),
                     key: static::toType($type->genericTypes[0]),
                 );
@@ -110,10 +118,12 @@ class PhpDocTypeHelper
                 return new GenericClassStringType(static::toType($type->genericTypes[0]));
             }
 
-            if ($type->type->name === 'list') {
+            if (in_array($type->type->name, ['list', 'non-empty-list'], true)) {
                 $valueType = isset($type->genericTypes[0]) ? static::toType($type->genericTypes[0]) : new MixedType;
 
-                return new ArrayType(value: $valueType);
+                return $type->type->name === 'non-empty-list'
+                    ? new NonEmptyArrayType(value: $valueType)
+                    : new ArrayType(value: $valueType);
             }
 
             if (! ($typeObject = static::toType($type->type)) instanceof ObjectType) {
@@ -200,7 +210,7 @@ class PhpDocTypeHelper
             }
 
             if (
-                $type instanceof ArrayType
+                $type::class === ArrayType::class
                 && $type->key instanceof IntegerType
                 && ! $type->value instanceof MixedType
             ) {
@@ -228,18 +238,22 @@ class PhpDocTypeHelper
     private static function handleIdentifierNode(IdentifierTypeNode $type)
     {
         if (in_array($type->name, [
-            'string',
             'non-empty-string',
-            'callable-string',
-            'numeric-string',
             'non-falsy-string',
             'truthy-string',
-            'literal-string',
-            'lowercase-string',
-            'uppercase-string',
             'non-empty-lowercase-string',
             'non-empty-uppercase-string',
             'non-empty-literal-string',
+        ])) {
+            return new NonEmptyStringType;
+        }
+        if (in_array($type->name, [
+            'string',
+            'callable-string',
+            'numeric-string',
+            'literal-string',
+            'lowercase-string',
+            'uppercase-string',
         ])) {
             return new StringType;
         }
@@ -278,6 +292,9 @@ class PhpDocTypeHelper
         }
         if ($type->name === 'array') {
             return new ArrayType;
+        }
+        if (in_array($type->name, ['non-empty-array', 'non-empty-list'])) {
+            return new NonEmptyArrayType;
         }
         if ($type->name === 'array-key') {
             return new Union([

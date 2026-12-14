@@ -26,6 +26,8 @@ use Dedoc\Scramble\Support\Type\ArrayItemType_;
 use Dedoc\Scramble\Support\Type\Literal\LiteralFloatType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralIntegerType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralStringType;
+use Dedoc\Scramble\Support\Type\NonEmptyArrayType;
+use Dedoc\Scramble\Support\Type\NonEmptyStringType;
 use Dedoc\Scramble\Support\Type\ObjectType as InferObjectType;
 use Dedoc\Scramble\Support\Type\TemplateType;
 use Dedoc\Scramble\Support\Type\Type;
@@ -230,9 +232,17 @@ class TypeTransformer
 
             if ($keyType instanceof IntegerType) {
                 $openApiType = (new ArrayType)->setItems($this->transform($type->value));
+
+                if ($type instanceof NonEmptyArrayType) {
+                    $openApiType->setMin(1);
+                }
             } else {
                 $openApiType = (new ObjectType)
                     ->additionalProperties($this->transform($type->value));
+
+                if ($type instanceof NonEmptyArrayType) {
+                    $openApiType->setMinProperties(1);
+                }
             }
         } elseif ($type instanceof ArrayItemType_) {
             $typeValue = clone $type->value;
@@ -354,6 +364,8 @@ class TypeTransformer
             $openApiType = (new IntegerType)->const($type->value);
         } elseif ($type instanceof LiteralFloatType) {
             $openApiType = (new NumberType)->const($type->value);
+        } elseif ($type instanceof NonEmptyStringType) {
+            $openApiType = (new StringType)->setMin(1);
         } elseif ($type instanceof \Dedoc\Scramble\Support\Type\StringType) {
             $openApiType = new StringType;
         } elseif ($type instanceof \Dedoc\Scramble\Support\Type\FloatType) {
