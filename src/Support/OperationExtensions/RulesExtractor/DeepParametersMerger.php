@@ -86,7 +86,7 @@ class DeepParametersMerger
                 }
 
                 $objectIsRequiredDueToNestedRequiredProperties = $baseParam->schema?->type instanceof ObjectType
-                    && $params->some(fn (Parameter $p) => $p->required);
+                    && $params->some(fn (Parameter $p) => $p->required && ! in_array('*', self::splitOnUnescapedDots($p->name), true));
 
                 return $baseParam->required(
                     $baseParam->required || $objectIsRequiredDueToNestedRequiredProperties
