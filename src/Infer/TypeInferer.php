@@ -107,7 +107,7 @@ class TypeInferer extends NodeVisitorAbstract
             $expression->setAttribute('scramble:commentNode', $node);
         }
 
-        if ($node instanceof Node\Expr\CallLike && $this->scope) {
+        if ($node instanceof Node\Expr\CallLike && ! $node->isFirstClassCallable() && $this->scope) {
             $this->scope->calls[] = $node;
         }
 

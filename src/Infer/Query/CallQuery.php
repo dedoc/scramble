@@ -120,10 +120,6 @@ class CallQuery
     {
         $node = $call->node();
 
-        if ($node->isFirstClassCallable()) {
-            return null;
-        }
-
         if (! ($node instanceof MethodCall || $node instanceof NullsafeMethodCall)
             || ! $node->name instanceof Identifier) {
             return null;

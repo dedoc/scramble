@@ -5,6 +5,16 @@ function getStatementTypeForScopeTest(string $statement, array $extensions = [])
     return analyzeFile('<?php', $extensions)->getExpressionType($statement);
 }
 
+it('records the invocation of a first-class callable but skips its creation', function () {
+    $definition = analyzeFile('<?php function callback() { $cb = strlen(...); $cb("abc"); }')
+        ->getFunctionDefinition('callback');
+
+    $calls = $definition->getScope()->getMethodCalls();
+
+    expect($calls)->toHaveCount(1)
+        ->and($calls[0]->name->name)->toBe('cb');
+});
+
 it('infers property fetch nodes types', function ($code, $expectedTypeString) {
     expect(getStatementTypeForScopeTest($code)->toString())->toBe($expectedTypeString);
 })->with([

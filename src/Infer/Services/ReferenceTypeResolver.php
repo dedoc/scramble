@@ -821,7 +821,7 @@ class ReferenceTypeResolver
     private function normalizeResolvedCallee(Type $resolved): Type
     {
         if ($resolved instanceof TemplateType && $resolved->is) {
-            return $resolved->is;
+            return (clone $resolved->is)->mergeAttributes($resolved->attributes());
         }
 
         return $resolved;

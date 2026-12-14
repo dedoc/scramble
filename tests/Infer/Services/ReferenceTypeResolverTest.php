@@ -24,6 +24,7 @@ use Dedoc\Scramble\Support\Type\Union;
 use Dedoc\Scramble\Tests\Files\SampleUserModel;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Http\Request;
 
 beforeEach(function () {
     $this->index = app(Index::class);
@@ -120,6 +121,15 @@ class GrandchildStaticFactory_ReferenceTypeResolverTest extends ChildStaticFacto
 /*
  * Method calls
  */
+it('preserves request provenance when resolving a method on a template parameter', function () {
+    $request = new TemplateType('TRequest', new ObjectType(Request::class));
+    $request->setAttribute('mayContainRequestInput', true);
+
+    $input = getExpressionType('$request->all()', variables: ['request' => $request]);
+
+    expect($input->getAttribute('mayContainRequestInput'))->toBeTrue();
+});
+
 it('support method calls on unions', function () {
     $union = Union::wrap([
         new ObjectType(\Dedoc\Scramble\Tests\Infer\Services\StaticCallsClasses\Bar::class),

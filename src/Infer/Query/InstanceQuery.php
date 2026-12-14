@@ -34,10 +34,6 @@ class InstanceQuery
         $instances = [];
 
         foreach ($this->calls->get($depth) as $call) {
-            if ($call->node()->isFirstClassCallable()) {
-                continue;
-            }
-
             $scope = $call->scope();
             $type = $this->shallowTypeResolver->resolve($scope, $scope->getType($call->node()));
 

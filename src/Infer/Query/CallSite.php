@@ -111,10 +111,6 @@ class CallSite
     {
         $node = $this->node;
 
-        if ($node->isFirstClassCallable()) {
-            return null;
-        }
-
         if ($node instanceof Node\Expr\FuncCall && $node->name instanceof Node\Name) {
             $name = $node->name->toString();
             $namespacedName = $node->name->getAttribute('namespacedName');
