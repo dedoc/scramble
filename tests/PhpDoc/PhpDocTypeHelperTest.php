@@ -118,17 +118,35 @@ it('parses strings', function (string $phpDocType, string $expectedTypeString) {
     )->toBe($expectedTypeString);
 })->with([
     ['/** @var string */', 'string'],
-    ['/** @var non-empty-string */', 'string'],
+    ['/** @var non-empty-string */', 'non-empty-string'],
     ['/** @var callable-string */', 'string'],
     ['/** @var numeric-string */', 'string'],
-    ['/** @var non-falsy-string */', 'string'],
-    ['/** @var truthy-string */', 'string'],
+    ['/** @var non-falsy-string */', 'non-empty-string'],
+    ['/** @var truthy-string */', 'non-empty-string'],
     ['/** @var literal-string */', 'string'],
     ['/** @var lowercase-string */', 'string'],
     ['/** @var uppercase-string */', 'string'],
-    ['/** @var non-empty-lowercase-string */', 'string'],
-    ['/** @var non-empty-uppercase-string */', 'string'],
-    ['/** @var non-empty-literal-string */', 'string'],
+    ['/** @var non-empty-lowercase-string */', 'non-empty-string'],
+    ['/** @var non-empty-uppercase-string */', 'non-empty-string'],
+    ['/** @var non-empty-literal-string */', 'non-empty-string'],
+]);
+
+it('parses non-empty arrays and lists', function (string $phpDocType, string $expectedTypeString) {
+    expect(
+        getPhpTypeFromDoc_Copy($phpDocType)->toString()
+    )->toBe($expectedTypeString);
+})->with([
+    ['/** @var non-empty-array */', 'non-empty-array<mixed>'],
+    ['/** @var non-empty-list */', 'non-empty-array<mixed>'],
+    ['/** @var non-empty-array<int> */', 'non-empty-array<int>'],
+    ['/** @var non-empty-array<int, string> */', 'non-empty-array<string>'],
+    ['/** @var non-empty-array<string, int> */', 'non-empty-array<string, int>'],
+    ['/** @var non-empty-array<array-key, int> */', 'non-empty-array<int|string, int>'],
+    ['/** @var non-empty-list<int> */', 'non-empty-array<int>'],
+    [
+        '/** @var \Illuminate\Support\Collection|non-empty-array<int> */',
+        '\Illuminate\Support\Collection|non-empty-array<int>',
+    ],
 ]);
 
 it('parses unions', function (string $phpDocType, string $expectedTypeString) {

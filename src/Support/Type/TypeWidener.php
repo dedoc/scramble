@@ -90,17 +90,38 @@ class TypeWidener
             return new FloatType;
         }
 
-        // string|'wow' -> string
+        // string|'wow' -> string, string|non-empty-string -> string
         if (
             $a::class === StringType::class
+            && ($b instanceof LiteralStringType || $b instanceof NonEmptyStringType)
+        ) {
+            return $a;
+        }
+
+        // non-empty-string|'' -> string, non-empty-string|'wow' -> non-empty-string
+        if (
+            $a instanceof NonEmptyStringType
             && $b instanceof LiteralStringType
         ) {
-            return new StringType;
+            return $b->value === ''
+                ? (new StringType)->mergeAttributes($a->attributes())
+                : $a;
+        }
+
+        // array<T>|non-empty-array<T> -> array<T>
+        if (
+            $a::class === ArrayType::class
+            && $b instanceof NonEmptyArrayType
+            && $a->accepts($b)
+        ) {
+            return $a;
         }
 
         // list{}|array<T> -> array<T>
         if ($a instanceof KeyedArrayType && count($a->items) === 0 && $b instanceof ArrayType) {
-            return $b;
+            return $b instanceof NonEmptyArrayType
+                ? (new ArrayType($b->value, $b->key))->mergeAttributes($b->attributes())
+                : $b;
         }
 
         if (
