@@ -857,6 +857,32 @@ it('supports @deprecated tag in api resource', function () {
     ]);
 });
 
+it('puts @deprecated and the description of a nullable resource property next to anyOf', function () {
+    $transformer = new TypeTransformer(app(Infer::class), $this->context, [JsonResourceTypeToSchema::class]);
+
+    $transformer->transform(new ObjectType(ApiResourceTest_ResourceWithDeprecatedNullableResource::class));
+
+    $properties = $this->context->openApi->components->getSchema(ApiResourceTest_ResourceWithDeprecatedNullableResource::class)->toArray()['properties'];
+
+    expect($properties['old_nullable'])->toBe([
+        'description' => 'Use new_field instead.',
+        'deprecated' => true,
+        'anyOf' => [
+            ['$ref' => '#/components/schemas/ApiResourceTest_ResourceWithDeprecated'],
+            ['type' => 'null'],
+        ],
+    ]);
+
+    expect($properties['old_union'])->toBe([
+        'description' => 'Use new_field instead.',
+        'deprecated' => true,
+        'anyOf' => [
+            ['$ref' => '#/components/schemas/ApiResourceTest_ResourceWithDeprecated'],
+            ['type' => 'integer', 'enum' => [8]],
+        ],
+    ]);
+});
+
 it('excludes properties with @hidden annotation from api resource schema', function () {
     $transformer = new TypeTransformer($infer = app(Infer::class), $this->context, [JsonResourceTypeToSchema::class]);
 
@@ -1246,6 +1272,25 @@ class ApiResourceTest_ResourceWithDeprecated extends JsonResource
              * @deprecated Use new_field instead.
              */
             'old_field_with_description' => $this->title,
+        ];
+    }
+}
+
+class ApiResourceTest_ResourceWithDeprecatedNullableResource extends JsonResource
+{
+    public function toArray($request)
+    {
+        $flag = random_int(0, 1) === 1;
+
+        return [
+            /**
+             * @deprecated Use new_field instead.
+             */
+            'old_nullable' => $flag ? null : new ApiResourceTest_ResourceWithDeprecated([]),
+            /**
+             * @deprecated Use new_field instead.
+             */
+            'old_union' => $flag ? 8 : new ApiResourceTest_ResourceWithDeprecated([]),
         ];
     }
 }

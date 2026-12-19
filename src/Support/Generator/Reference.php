@@ -150,18 +150,25 @@ class Reference extends Type implements JsonSerializable, OpenApiSerializable
             return $serializeItem($this->resolve());
         }
 
+        unset($parentArray['type']);
+
+        $reference = [
+            '$ref' => $this->getUri(),
+            ...($this->summary !== null ? ['summary' => $this->summary] : []),
+        ];
+
         if ($this->nullable) {
+            // Keywords like `description` and `deprecated` describe the value, not the referenced schema,
+            // so they go next to `anyOf`, as for any other union.
             return [
-                'anyOf' => [$serializeItem((clone $this)->nullable(false)), ['type' => 'null']],
+                ...array_filter($parentArray),
+                'anyOf' => [$reference, ['type' => 'null']],
             ];
         }
 
-        unset($parentArray['type']);
-
         return [
             ...array_filter($parentArray),
-            '$ref' => $this->getUri(),
-            ...($this->summary !== null ? ['summary' => $this->summary] : []),
+            ...$reference,
         ];
     }
 }
