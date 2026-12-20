@@ -4,7 +4,7 @@ namespace Dedoc\Scramble\Tests\Support\Type\Files;
 
 class NativeBooleanLiteralTypes
 {
-    public true $true;
+    public true $true = true;
 
-    public false $false;
+    public false $false = false;
 }
