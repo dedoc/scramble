@@ -5,6 +5,7 @@ namespace Dedoc\Scramble\Support\OperationExtensions;
 use Dedoc\Scramble\Attributes\IgnoreResponse;
 use Dedoc\Scramble\Attributes\Response as ResponseAttribute;
 use Dedoc\Scramble\Attributes\WithRelations;
+use Dedoc\Scramble\Exceptions\OpenApiReferenceTargetNotFoundException;
 use Dedoc\Scramble\Extensions\OperationExtension;
 use Dedoc\Scramble\Infer\Services\FileNameResolver;
 use Dedoc\Scramble\Support\Generator\Combined\AnyOf;
@@ -87,7 +88,52 @@ class ResponseExtension extends OperationExtension
             ->groupBy('code')
             ->map($this->mergeResponses(...))
             ->values()
-            ->concat($references)
+            ->concat($this->mergeReferencesWithSameCode($references))
+            ->values();
+    }
+
+    /**
+     * @param  Collection<int, Reference>  $references
+     * @return Collection<int, Response|Reference>
+     */
+    private function mergeReferencesWithSameCode(Collection $references): Collection
+    {
+        $resolvedReferences = $references
+            ->values()
+            ->map(function (Reference $reference): array {
+                try {
+                    $response = $reference->resolve();
+                } catch (OpenApiReferenceTargetNotFoundException) {
+                    $response = null;
+                }
+
+                return [
+                    'reference' => $reference,
+                    'response' => $response instanceof Response ? $response : null,
+                ];
+            });
+
+        return $resolvedReferences
+            ->groupBy(function (array $item, int $index): string {
+                $response = $item['response'];
+
+                return $response instanceof Response
+                    ? 'response:'.$response->code
+                    : 'unresolved:'.$index;
+            })
+            ->map(function (Collection $group): Response|Reference {
+                /** @var array{reference: Reference, response: Response|null} $item */
+                $item = $group->first();
+
+                if ($group->count() === 1 || ! $item['response'] instanceof Response) {
+                    return $item['reference'];
+                }
+
+                /** @var Collection<int, Response> $responses */
+                $responses = $group->pluck('response');
+
+                return $this->mergeResponses($responses);
+            })
             ->values();
     }
 
