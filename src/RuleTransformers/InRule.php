@@ -5,6 +5,8 @@ namespace Dedoc\Scramble\RuleTransformers;
 use BackedEnum;
 use Dedoc\Scramble\Contracts\RuleTransformer;
 use Dedoc\Scramble\Support\Generator\Types\ArrayType;
+use Dedoc\Scramble\Support\Generator\Types\IntegerType;
+use Dedoc\Scramble\Support\Generator\Types\NumberType;
 use Dedoc\Scramble\Support\Generator\Types\Type;
 use Dedoc\Scramble\Support\RuleTransforming\NormalizedRule;
 use Dedoc\Scramble\Support\RuleTransforming\RuleTransformerContext;
@@ -45,12 +47,26 @@ class InRule implements RuleTransformer
                 ->all();
         }
 
-        if ($previous instanceof ArrayType) {
-            $previous->items->enum($enum);
+        $target = $previous instanceof ArrayType ? $previous->items : $previous;
 
-            return $previous;
+        if ($target instanceof NumberType) {
+            $enum = array_map(function (string $value) use ($target) {
+                if (! is_numeric($value)) {
+                    return $value;
+                }
+
+                $number = $value + 0;
+                if ($target instanceof IntegerType && ! is_int($number)) {
+                    return $value;
+                }
+
+                // Laravel compares the string representation of the input strictly.
+                return (string) $number === $value ? $number : $value;
+            }, $enum);
         }
 
-        return $previous->enum($enum);
+        $target->enum($enum);
+
+        return $previous;
     }
 }
