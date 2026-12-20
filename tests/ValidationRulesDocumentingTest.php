@@ -132,6 +132,51 @@ it('does not override explicit minItems when required rule is used on array', fu
         ]);
 });
 
+it('sets minLength 1 when required rule is used on string', function (array $rules, array $schema) {
+    $params = ($this->buildRulesToParameters)(['name' => $rules])->handle();
+
+    expect($params[0]->schema->toArray())->toBe($schema);
+})->with([
+    'required before string' => [['required', 'string'], ['type' => 'string', 'minLength' => 1]],
+    'required after string' => [['string', 'required'], ['type' => 'string', 'minLength' => 1]],
+    'nullable string' => [['nullable', 'required', 'string'], ['type' => ['string', 'null'], 'minLength' => 1]],
+]);
+
+it('does not override explicit minLength when required rule is used on string', function (array $rules, float $min) {
+    $params = ($this->buildRulesToParameters)(['name' => $rules])->handle();
+
+    expect($params[0]->schema->toArray())->toBe(['type' => 'string', 'minLength' => $min]);
+})->with([
+    'positive min' => [['required', 'string', 'min:3'], 3.0],
+    'zero min' => [['required', 'string', 'min:0'], 0.0],
+]);
+
+it('does not add minLength to optional strings or strings constrained by enum or format', function (array $rules) {
+    $params = ($this->buildRulesToParameters)(['name' => $rules])->handle();
+
+    expect($params[0]->schema->toArray())->not->toHaveKey('minLength');
+})->with([
+    'optional string' => [['string']],
+    'nullable string' => [['nullable', 'string']],
+    'required without string rule' => [['required']],
+    'required string with in rule' => [['required', 'string', 'in:a,b']],
+    'required string with email format' => [['required', 'string', 'email']],
+    'required string with uuid format' => [['required', 'string', 'uuid']],
+    'required string with date format' => [['required', 'string', 'date']],
+    'required file' => [['required', 'file']],
+    'required image' => [['required', 'image']],
+]);
+
+it('does not add minLength to required enum and in rule objects', function () {
+    $params = ($this->buildRulesToParameters)([
+        'status' => ['required', Rule::enum(StatusValidationEnum::class)],
+        'choice' => ['required', 'string', Rule::in(['a', 'b'])],
+    ])->handle();
+
+    expect($params[0]->schema->toArray())->not->toHaveKey('minLength')
+        ->and($params[1]->schema->toArray())->not->toHaveKey('minLength');
+});
+
 it('converts distinct rule into "uniqueItems" on the containing array', function () {
     $rules = [
         'items' => ['required', 'array'],
@@ -578,6 +623,7 @@ it('works when last validation item is items array', function () {
                         'properties' => [
                             'name' => [
                                 'type' => 'string',
+                                'minLength' => 1,
                             ],
                             'email' => [
                                 'type' => 'string',
@@ -1054,6 +1100,7 @@ it('documents root arrays', function () {
                 'properties' => [
                     'parentId' => [
                         'type' => 'string',
+                        'minLength' => 1,
                     ],
                     'childId' => [
                         'type' => 'string',
@@ -1186,7 +1233,7 @@ it('moves a single @example from schema to parameter when transforming schema ba
         'name' => 'foo',
         'in' => 'query',
         'required' => true,
-        'schema' => ['type' => 'string'],
+        'schema' => ['type' => 'string', 'minLength' => 1],
         'example' => 'wow',
     ]);
 });
@@ -1214,6 +1261,7 @@ it('keeps multiple @example values on schema when transforming schema bag to par
         'schema' => [
             'type' => 'string',
             'examples' => ['wow', 'another'],
+            'minLength' => 1,
         ],
     ]);
 });
@@ -1240,7 +1288,7 @@ it('extracts rules docs when using consts in form request', function ($action) {
         'in' => 'query',
         'required' => true,
         'description' => 'A foo prop.',
-        'schema' => ['type' => 'string'],
+        'schema' => ['type' => 'string', 'minLength' => 1],
         'example' => 'wow',
     ]);
 })->with([
@@ -1265,7 +1313,7 @@ it('extracts rules from Validator::make facade call on a chained request method 
     expect($openApiDocument['paths']['/test']['post']['requestBody']['content']['application/json']['schema'])
         ->toBe([
             'type' => 'object',
-            'properties' => ['content' => ['type' => 'string']],
+            'properties' => ['content' => ['type' => 'string', 'minLength' => 1]],
             'required' => ['content'],
         ]);
 });
@@ -1481,7 +1529,7 @@ it('extracts manual documentation for rules from request->validate call when rul
             'in' => 'query',
             'required' => true,
             'description' => 'Nice parameter',
-            'schema' => ['type' => 'string'],
+            'schema' => ['type' => 'string', 'minLength' => 1],
         ]);
 });
 class ValidateCallDifferentMethodsRules_ValidationRulesDocumentingTest
@@ -1510,7 +1558,7 @@ it('extracts manual documentation for merged rules from request->validate call w
                 'in' => 'query',
                 'required' => true,
                 'description' => 'Nice parameter',
-                'schema' => ['type' => 'string'],
+                'schema' => ['type' => 'string', 'minLength' => 1],
             ],
             [
                 'name' => 'bar',
@@ -1557,7 +1605,7 @@ it('extracts manual documentation for rules in form request', function () {
                 'in' => 'query',
                 'required' => true,
                 'description' => 'Nice parameter',
-                'schema' => ['type' => 'string'],
+                'schema' => ['type' => 'string', 'minLength' => 1],
             ],
             [
                 'name' => 'bar',
@@ -1606,7 +1654,7 @@ it('extracts rules when the action is used by few routes', function () {
         'in' => 'query',
         'required' => true,
         'description' => 'Nice parameter',
-        'schema' => ['type' => 'string'],
+        'schema' => ['type' => 'string', 'minLength' => 1],
     ]];
 
     expect($openApiDocument['paths']['/a']['get']['parameters'])

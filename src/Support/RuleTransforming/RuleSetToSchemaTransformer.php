@@ -4,6 +4,8 @@ namespace Dedoc\Scramble\Support\RuleTransforming;
 
 use Dedoc\Scramble\Configuration\RuleTransformers;
 use Dedoc\Scramble\Contracts\RuleTransformer;
+use Dedoc\Scramble\Support\Generator\MissingValue;
+use Dedoc\Scramble\Support\Generator\Types\StringType;
 use Dedoc\Scramble\Support\Generator\Types\Type as OpenApiType;
 use Dedoc\Scramble\Support\Generator\Types\UnknownType;
 use Dedoc\Scramble\Support\Generator\TypeTransformer;
@@ -59,6 +61,18 @@ class RuleSetToSchemaTransformer
         $isRequired = $this->checkIfRequired($rules);
         if ($isRequired !== null) {
             $schema->setAttribute('required', $isRequired);
+        }
+
+        if (
+            $rules->containsStrict('required')
+            && $rules->containsStrict('string')
+            && $schema instanceof StringType
+            && $schema->min === null
+            && count($schema->enum) === 0
+            && $schema->const instanceof MissingValue
+            && ! $schema->format
+        ) {
+            $schema->setMin(1);
         }
 
         return $schema;

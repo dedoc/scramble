@@ -13,7 +13,8 @@
         "required": true,
         "description": "A foo prop.",
         "schema": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1
         },
         "example": "wow"
     }

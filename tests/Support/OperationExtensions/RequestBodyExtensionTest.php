@@ -112,9 +112,11 @@ it('adds array body', function () {
                 'properties' => [
                     'foo' => [
                         'type' => 'string',
+                        'minLength' => 1,
                     ],
                     'bar' => [
                         'type' => 'string',
+                        'minLength' => 1,
                     ],
                 ],
                 'required' => ['foo', 'bar'],
@@ -934,6 +936,8 @@ it('document request body use the HTTP method', function (string $httpMethod, ar
 
     if (! empty($required)) {
         $result['required'] = $required;
+        $result['properties']['foo']['minLength'] = 1;
+        $result['properties']['bar']['minLength'] = 1;
     }
 
     expect($document['paths']['/test'][$httpMethod]['requestBody']['content']['application/json']['schema'])
