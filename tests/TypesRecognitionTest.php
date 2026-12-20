@@ -48,6 +48,15 @@ it('handles simple types', function ($phpDoc) {
     '/** @var object */',
 ]);
 
+it('handles boolean literal types', function ($phpDoc, $expectedSchema) {
+    $result = getTypeFromDoc($phpDoc);
+
+    expect($result->toArray())->toBe($expectedSchema);
+})->with([
+    ['/** @var true */', ['type' => 'boolean', 'const' => true]],
+    ['/** @var false */', ['type' => 'boolean', 'const' => false]],
+]);
+
 it('handles literal types', function ($phpDoc, $expectedType) {
     $result = getPhpTypeFromDoc($phpDoc);
 

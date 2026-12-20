@@ -1,3 +1,4 @@
 {
-    "type": "boolean"
+    "type": "boolean",
+    "const": true
 }

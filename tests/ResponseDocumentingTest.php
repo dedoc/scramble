@@ -1,5 +1,6 @@
 <?php
 
+use Dedoc\Scramble\Tests\Support\Type\Files\NativeBooleanLiteralTypes;
 use Illuminate\Routing\Route;
 
 test('response()->noContent() call support', function () {
@@ -211,5 +212,50 @@ class Foo_TestEight
     public function __invoke()
     {
         return response()->json(new Foo_TestEightResource(unknown()));
+    }
+}
+
+test('documents boolean literal values with const', function () {
+    $openApiDocument = generateForRoute(fn () => \Illuminate\Support\Facades\Route::get('api/test', [Foo_BooleanLiteralValuesController::class, 'index']));
+
+    expect($openApiDocument['paths']['/test']['get']['responses'][200]['content']['application/json']['schema'])
+        ->toBe([
+            'type' => 'object',
+            'properties' => [
+                'ok' => ['type' => 'boolean', 'const' => true],
+                'a' => ['type' => 'integer', 'const' => 1],
+            ],
+            'required' => ['ok', 'a'],
+        ]);
+});
+class Foo_BooleanLiteralValuesController
+{
+    public function index()
+    {
+        return ['ok' => true, 'a' => 1];
+    }
+}
+
+test('documents native boolean literal property types with const', function () {
+    $openApiDocument = generateForRoute(fn () => \Illuminate\Support\Facades\Route::get('api/test', Foo_BooleanLiteralPropertiesController::class));
+
+    expect($openApiDocument['paths']['/test']['get']['responses'][200]['content']['application/json']['schema'])
+        ->toBe(['$ref' => '#/components/schemas/NativeBooleanLiteralTypes'])
+        ->and($openApiDocument['components']['schemas']['NativeBooleanLiteralTypes'])
+        ->toBe([
+            'type' => 'object',
+            'properties' => [
+                'true' => ['type' => 'boolean', 'const' => true],
+                'false' => ['type' => 'boolean', 'const' => false],
+            ],
+            'required' => ['true', 'false'],
+            'title' => 'NativeBooleanLiteralTypes',
+        ]);
+})->skip(PHP_VERSION_ID < 80200, 'Standalone true and false types require PHP 8.2');
+class Foo_BooleanLiteralPropertiesController
+{
+    public function __invoke()
+    {
+        return new NativeBooleanLiteralTypes;
     }
 }
