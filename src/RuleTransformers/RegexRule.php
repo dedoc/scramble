@@ -3,6 +3,7 @@
 namespace Dedoc\Scramble\RuleTransformers;
 
 use Dedoc\Scramble\Contracts\RuleTransformer;
+use Dedoc\Scramble\Diagnostics\ValidationRules\Vr004UnsupportedRegexDiagnostic;
 use Dedoc\Scramble\Support\Generator\Types\Type;
 use Dedoc\Scramble\Support\RuleTransforming\NormalizedRule;
 use Dedoc\Scramble\Support\RuleTransforming\RuleTransformerContext;
@@ -20,13 +21,13 @@ class RegexRule implements RuleTransformer
             return $previous;
         }
 
-        if (! $this->isRegexConvertableToEcma262($regex)) {
-            // @todo collect the error ErrorCollector
-            return $previous;
-        }
+        $normalizedRegex = $this->isRegexConvertableToEcma262($regex)
+            ? $this->normalize($regex)
+            : null;
 
-        if (! $normalizedRegex = $this->normalize($regex)) {
-            // @todo collect the error ErrorCollector
+        if ($normalizedRegex === null) {
+            $context->diagnostics->reportOnce(Vr004UnsupportedRegexDiagnostic::forRegex($context->field, $regex));
+
             return $previous;
         }
 
