@@ -82,11 +82,15 @@ class ClosureReflector
             return $this->astNode;
         }
 
+        if (! $path = $this->getReflection()->getFileName()) {
+            return null;
+        }
+
         $code = '<?php '.$this->getCode().';';
 
         $node = (new NodeFinder)
             ->findFirst(
-                $this->parser->parseContent($code)->getStatements(),
+                $this->parser->parseContent($code, $path)->getStatements(),
                 fn (Node $n) => $n instanceof Node\Stmt\Expression && $n->expr instanceof Node\FunctionLike,
             );
 
@@ -105,10 +109,6 @@ class ClosureReflector
         /** @var Node\FunctionLike $node */
         $node = $node->expr;
         $node->setAttributes($attrs);
-
-        if (! $path = $this->getReflection()->getFileName()) {
-            return null;
-        }
 
         $fileNameContext = FileNameResolver::createForFile($path);
 
@@ -156,8 +156,6 @@ class ClosureReflector
         Infer\DefinitionBuilders\FunctionLikeAstDefinitionBuilder::resolveFunctionParameterDefaults($scope, $closureDefinition);
         Infer\DefinitionBuilders\FunctionLikeAstDefinitionBuilder::resolveFunctionReturnReferences($scope, $closureDefinition);
         Infer\DefinitionBuilders\FunctionLikeAstDefinitionBuilder::resolveFunctionExceptions($scope, $closureDefinition);
-
-        $closureDefinition->referencesResolved = true;
 
         return $closureDefinition;
     }

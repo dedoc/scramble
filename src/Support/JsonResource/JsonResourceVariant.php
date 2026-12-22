@@ -7,10 +7,10 @@ use Dedoc\Scramble\Support\Generator\Components;
 use Dedoc\Scramble\Support\Generator\Reference;
 use Dedoc\Scramble\Support\Type\ArrayItemType_;
 use Dedoc\Scramble\Support\Type\Contracts\LiteralString;
+use Dedoc\Scramble\Support\Type\EagerLoadRelationsList;
 use Dedoc\Scramble\Support\Type\Generic;
 use Dedoc\Scramble\Support\Type\KeyedArrayType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralBooleanType;
-use Dedoc\Scramble\Support\Type\Literal\LiteralStringType;
 use Dedoc\Scramble\Support\Type\ObjectType;
 use Dedoc\Scramble\Support\Type\Type;
 use Dedoc\Scramble\Support\Type\TypeWalker;
@@ -197,10 +197,7 @@ class JsonResourceVariant
                 continue;
             }
 
-            $this->assignRelations(
-                $item->value,
-                $this->peelNestedEagerLoads($relation),
-            );
+            $this->assignRelations($item->value, $this->peelNestedEagerLoads($relation));
         }
 
         return $array;
@@ -211,6 +208,10 @@ class JsonResourceVariant
      */
     private function peelNestedEagerLoads(string $relationName): array
     {
+        if (! $this->eagerLoads || ! in_array($relationName, $this->loadedRelations, true)) {
+            return [];
+        }
+
         $nested = [];
         $prefix = $relationName.'.';
 
@@ -234,12 +235,7 @@ class JsonResourceVariant
      */
     private function assignRelations(Type $type, array $relations): void
     {
-        $relationsType = new KeyedArrayType(
-            array_map(
-                fn (string $relation) => new ArrayItemType_(null, new LiteralStringType($relation)),
-                $relations,
-            ),
-        );
+        $relationsType = EagerLoadRelationsList::fromPaths($relations);
 
         (new TypeWalker)->walk($type, function (Type $t) use ($relationsType) {
             if ($t instanceof ObjectType && $t->isInstanceOf(Model::class) && ! $t->isInstanceOf(JsonResource::class)) {

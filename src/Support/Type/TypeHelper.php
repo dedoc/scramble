@@ -127,12 +127,12 @@ class TypeHelper
         return false;
     }
 
-    public static function createTypeFromTypeNode(Node $typeNode)
+    public static function createTypeFromTypeNode(Node $typeNode, ?string $declaringClass = null)
     {
         if ($typeNode instanceof Node\NullableType) {
             return Union::wrap([
                 new NullType,
-                static::createTypeFromTypeNode($typeNode->type),
+                static::createTypeFromTypeNode($typeNode->type, $declaringClass),
             ]);
         }
 
@@ -179,12 +179,16 @@ class TypeHelper
         }
 
         if ($typeNode instanceof Node\Name) {
+            if ($typeNode->toString() === 'self' && $declaringClass) {
+                return new ObjectType($declaringClass);
+            }
+
             return new ObjectType($typeNode->toString());
         }
 
         if ($typeNode instanceof Node\UnionType) {
             return Union::wrap(array_map(
-                fn ($node) => static::createTypeFromTypeNode($node),
+                fn ($node) => static::createTypeFromTypeNode($node, $declaringClass),
                 $typeNode->types
             ));
         }
@@ -362,7 +366,7 @@ class TypeHelper
         return new MixedType;
     }
 
-    public static function createTypeFromReflectionType(ReflectionType $reflectionType, bool $handleNullable = true)
+    public static function createTypeFromReflectionType(ReflectionType $reflectionType, bool $handleNullable = true, ?string $declaringClass = null)
     {
         if ($reflectionType instanceof ReflectionNamedType && $reflectionType->getName() === 'mixed') {
             return new MixedType;
@@ -371,13 +375,13 @@ class TypeHelper
         if ($reflectionType->allowsNull() && $handleNullable) {
             return Union::wrap([
                 new NullType,
-                static::createTypeFromReflectionType($reflectionType, handleNullable: false),
+                static::createTypeFromReflectionType($reflectionType, handleNullable: false, declaringClass: $declaringClass),
             ]);
         }
 
         if ($reflectionType instanceof ReflectionUnionType) {
             return Union::wrap(array_map(
-                fn ($node) => static::createTypeFromReflectionType($node, $handleNullable),
+                fn ($node) => static::createTypeFromReflectionType($node, $handleNullable, declaringClass: $declaringClass),
                 $reflectionType->getTypes(),
             ));
         }
@@ -395,12 +399,20 @@ class TypeHelper
                 return new BooleanType;
             }
 
+            if ($reflectionType->getName() === 'true' || $reflectionType->getName() === 'false') {
+                return new LiteralBooleanType($reflectionType->getName() === 'true');
+            }
+
             if ($reflectionType->getName() === 'float') {
                 return new FloatType;
             }
 
             if ($reflectionType->getName() === 'array') {
                 return new ArrayType;
+            }
+
+            if ($reflectionType->getName() === 'self' && $declaringClass) {
+                return new ObjectType($declaringClass);
             }
 
             return new ObjectType($reflectionType->getName());

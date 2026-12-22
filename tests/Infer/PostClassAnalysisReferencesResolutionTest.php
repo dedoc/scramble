@@ -13,5 +13,5 @@ class Foo {
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['bar']->type->toString())->toBe('(): <TQ>(TQ): TQ');
+    expect($type->getMethod('bar')->type->toString())->toBe('(): <TQ>(TQ): TQ');
 });

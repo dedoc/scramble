@@ -158,7 +158,7 @@ it('setting a parameter to property in constructor makes it template type', func
     expect($type->templateTypes)->toHaveCount(1);
     expect($type->templateTypes[0]->toString())->toBe('TProp');
     expect($type->properties['prop']->type->toString())->toBe('TProp');
-    expect($type->methods['__construct']->type->toString())->toBe('(TProp): void');
+    expect($type->getMethod('__construct')->type->toString())->toBe('(TProp): void');
 });
 
 it('setting a parameter to property in method makes it local method template type and defines self out', function () {
@@ -188,23 +188,23 @@ it('understands self type', function () {
     $type = analyzeFile(__DIR__.'/files/class_with_method_that_returns_self.php')
         ->getClassDefinition('Foo');
 
-    expect($type->methods['foo']->type->toString())->toBe('(): self');
+    expect($type->getMethod('foo')->type->toString())->toBe('(): self');
 });
 
 it('understands method calls type', function () {
     $type = analyzeFile(__DIR__.'/files/class_with_self_chain_calls_method.php')
         ->getClassDefinition('Foo');
 
-    expect($type->methods['bar']->type->toString())->toBe('(): int(1)');
+    expect($type->getMethod('bar')->type->toString())->toBe('(): int(1)');
 });
 
 it('infers return type for custom eloquent collection methods that chain other methods', function () {
     $def = analyzeFile(__DIR__.'/files/custom_collection_chain.php')
         ->getClassDefinition('CustomCollectionChainTest_Collection');
 
-    expect($def->methods['published']->getReturnType()->toString())
+    expect($def->getMethod('published')->getReturnType()->toString())
         ->toBe('static')
-        ->and($def->methods['publishedFeatured']->getReturnType()->toString())
+        ->and($def->getMethod('publishedFeatured')->getReturnType()->toString())
         ->toBe('static');
 });
 
@@ -265,7 +265,7 @@ it('infers templated property fetch type', function () {
     $type = analyzeFile(__DIR__.'/files/class_with_property_fetch_in_method.php')
         ->getClassDefinition('Foo');
 
-    expect($type->methods['foo']->type->toString())->toBe('(): TProp');
+    expect($type->getMethod('foo')->type->toString())->toBe('(): TProp');
 });
 
 it('generates template types without conflicts', function () {
@@ -279,7 +279,7 @@ class Foo {
 }
 EOD)->getClassDefinition('Foo');
 
-    expect($type->methods['getPropGetter']->type->toString())
+    expect($type->getMethod('getPropGetter')->type->toString())
         ->toBe('<TProp1>(TProp1): <TProp2, TQ>(TProp2, TQ): list{TQ, TProp2, TProp}');
 });
 

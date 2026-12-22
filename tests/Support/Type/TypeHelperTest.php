@@ -3,7 +3,9 @@
 namespace Dedoc\Scramble\Tests\Support\Type;
 
 use Dedoc\Scramble\Support\Type\TypeHelper;
+use Dedoc\Scramble\Tests\Support\Type\Files\NativeBooleanLiteralTypes;
 use PhpParser\Node;
+use ReflectionProperty;
 
 test('create type from value', function ($value, string $expectedType) {
     $type = TypeHelper::createTypeFromValue($value);
@@ -45,6 +47,16 @@ test('create type from type node', function ($node, string $expectedType) {
         new Node\Identifier('null'),
     ]), 'int|string|null'],
 ]);
+
+test('create type from reflected boolean literal', function (string $property, string $expectedType) {
+    $reflection = new ReflectionProperty(NativeBooleanLiteralTypes::class, $property);
+    $type = TypeHelper::createTypeFromReflectionType($reflection->getType());
+
+    expect($type->toString())->toBe($expectedType);
+})->with([
+    ['true', 'boolean(true)'],
+    ['false', 'boolean(false)'],
+])->skip(PHP_VERSION_ID < 80200, 'Standalone true and false types require PHP 8.2');
 
 enum Foo_TypeHelperTest: string
 {

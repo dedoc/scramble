@@ -174,4 +174,4 @@ it('forwards scope call through relation', function () {
     expect($type->toString())->toBe(
         HasMany::class.'<'.PlainPostModel_RelationExtensionTest::class.', '.PlainUserModel_RelationExtensionTest::class.'>'
     );
-});
+})->skip(fn () => ! version_compare(app()->version(), '11.15.0', '>='));

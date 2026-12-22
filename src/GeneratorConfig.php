@@ -17,6 +17,7 @@ use Dedoc\Scramble\Contracts\SecurityDocumentationStrategy;
 use Dedoc\Scramble\Enums\JsonApiArraySerialization;
 use Dedoc\Scramble\Support\Generator\ServerVariable;
 use Dedoc\Scramble\Support\Generator\Tag;
+use Dedoc\Scramble\Support\Utils;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Arr;
@@ -24,8 +25,6 @@ use Illuminate\Support\Str;
 use InvalidArgumentException;
 use ReflectionFunction;
 use ReflectionNamedType;
-
-use function DeepCopy\deep_copy;
 
 class GeneratorConfig
 {
@@ -186,7 +185,7 @@ class GeneratorConfig
         );
 
         $clone->eagerLoadAnalysis = $this->eagerLoadAnalysis;
-        $clone->tags = deep_copy($this->tags);
+        $clone->tags = Utils::deepCopy($this->tags);
         $clone->createMissingParents = $this->createMissingParents;
 
         return $clone;

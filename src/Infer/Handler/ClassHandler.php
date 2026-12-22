@@ -28,7 +28,7 @@ class ClassHandler implements CreatesScope
             name: $node->namespacedName ? $node->namespacedName->toString() : 'anonymous@class',
             templateTypes: $parentDefinition?->templateTypes ?: [],
             properties: $parentDefinition?->properties ?: [],
-            methods: $parentDefinition?->methods ?: [],
+            methods: $parentDefinition?->copyMethodsForChild() ?? [],
             parentFqn: $node->extends ? $node->extends->toString() : null,
         ));
 

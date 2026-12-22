@@ -8,9 +8,8 @@ use Dedoc\Scramble\Support\Generator\Operation;
 use Dedoc\Scramble\Support\Generator\Reference;
 use Dedoc\Scramble\Support\Generator\Response;
 use Dedoc\Scramble\Support\RouteInfo;
+use Dedoc\Scramble\Support\Utils;
 use ReflectionAttribute;
-
-use function DeepCopy\deep_copy;
 
 class ResponseHeadersExtension extends OperationExtension
 {
@@ -44,7 +43,7 @@ class ResponseHeadersExtension extends OperationExtension
             }
 
             if ($response instanceof Reference) {
-                $response = deep_copy($response->resolve());
+                $response = Utils::deepCopy($response->resolve());
             }
 
             if (! $response instanceof Response) {

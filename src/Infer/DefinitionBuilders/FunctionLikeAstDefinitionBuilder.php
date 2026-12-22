@@ -37,7 +37,6 @@ use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\FunctionLike;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
-use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\NodeTraverser;
 use PHPStan\PhpDocParser\Ast\PhpDoc\PhpDocNode;
 use PHPStan\PhpDocParser\Ast\PhpDoc\ReturnTagValueNode;
@@ -81,12 +80,8 @@ class FunctionLikeAstDefinitionBuilder implements FunctionLikeDefinitionBuilder
             throw new LogicException('Definition must be an instance of FunctionLikeAstDefinition');
         }
 
-        $definition
-            ->setAstNode($this->functionLike)
-            ->setScope($scope);
-
-        if ($this->functionLike instanceof ClassMethod) {
-            $definition->selfOutTypeBuilder = new SelfOutTypeBuilder($scope, $this->functionLike);
+        if ($this->declaringClassDefinition) {
+            $definition->definingClassName = $this->declaringClassDefinition->name;
         }
 
         $definition->setDeclarationDefinition($this->buildDeclarationDefinition());
@@ -361,13 +356,13 @@ class FunctionLikeAstDefinitionBuilder implements FunctionLikeDefinitionBuilder
         $functionType = $functionLikeDefinition->type;
 
         $returnType = $functionType->getReturnType();
-        $resolvedReference = ReferenceTypeResolver::getInstance()->resolve($scope, $returnType);
+        $resolvedReference = (new ReferenceTypeResolver($scope->index))->resolve($scope, $returnType);
         $functionType->setReturnType($resolvedReference);
     }
 
     public static function resolveFunctionParameterDefaults(Scope $scope, FunctionLikeDefinition $functionLikeDefinition): void
     {
-        $referenceTypeResolver = ReferenceTypeResolver::getInstance();
+        $referenceTypeResolver = new ReferenceTypeResolver($scope->index);
 
         foreach ($functionLikeDefinition->argumentsDefaults as $name => $argumentDefault) {
             $functionLikeDefinition->argumentsDefaults[$name] = $referenceTypeResolver->resolve($scope, $argumentDefault);

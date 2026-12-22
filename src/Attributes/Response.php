@@ -14,10 +14,9 @@ use Dedoc\Scramble\Support\Generator\Types\Type;
 use Dedoc\Scramble\Support\Generator\TypeTransformer;
 use Dedoc\Scramble\Support\JsonResource\AppliesWithRelationsAttributes;
 use Dedoc\Scramble\Support\PhpDoc;
+use Dedoc\Scramble\Support\Utils;
 use Illuminate\Support\Str;
 use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
-
-use function DeepCopy\deep_copy;
 
 /**
  * @phpstan-type BaseExample array<mixed>|scalar|null
@@ -46,7 +45,7 @@ class Response
         array $withRelationsAttributes,
         Index $index,
     ): OpenApiResponse {
-        $response = $originalResponse ? deep_copy($originalResponse) : OpenApiResponse::make($responseAttribute->status);
+        $response = $originalResponse ? Utils::deepCopy($originalResponse) : OpenApiResponse::make($responseAttribute->status);
 
         $response = self::applyResponseMediaType(
             $responseAttribute,
@@ -92,7 +91,7 @@ class Response
         $responseFromType = $openApiTransformer->toResponse($type);
 
         if ($responseFromType instanceof Reference) {
-            $responseFromType = deep_copy($responseFromType->resolve());
+            $responseFromType = Utils::deepCopy($responseFromType->resolve());
         }
 
         /** @var OpenApiResponse|null $responseFromType */

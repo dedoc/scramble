@@ -15,11 +15,10 @@ use Dedoc\Scramble\Support\Generator\TypeTransformer;
 use Dedoc\Scramble\Support\OperationExtensions\RulesExtractor\ParametersExtractionResult;
 use Dedoc\Scramble\Support\PhpDoc;
 use Dedoc\Scramble\Support\RouteInfo;
+use Dedoc\Scramble\Support\Utils;
 use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
 use ReflectionAttribute;
 use ReflectionClass;
-
-use function DeepCopy\deep_copy;
 
 class AttributesParametersExtractor implements ParameterExtractor
 {
@@ -118,7 +117,7 @@ class AttributesParametersExtractor implements ParameterExtractor
             return $attributeParameter;
         }
 
-        $parameter = deep_copy($inferredParameter);
+        $parameter = Utils::deepCopy($inferredParameter);
 
         $namedAttributes = $this->createNamedAttributes($attribute::class, $attributeArguments);
 

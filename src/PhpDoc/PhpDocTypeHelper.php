@@ -153,10 +153,9 @@ class PhpDocTypeHelper
             }
 
             if ($type->constExpr instanceof ConstExprIntegerNode) {
-                $literal = $type->constExpr->value;
+                $value = self::parseIntegerLiteral($type->constExpr->value);
 
-                return self::parseHexLiteralType($literal)
-                    ?? new LiteralIntegerType(self::parseIntegerLiteral($literal));
+                return $value === null ? new IntegerType : new LiteralIntegerType($value);
             }
 
             if ($type->constExpr instanceof ConstExprFloatNode) {
@@ -303,47 +302,48 @@ class PhpDocTypeHelper
     }
 
     /**
-     * The PHPDoc parser keeps an integer literal as written, so `0x1F`, `0b101`, `0o17` and `017` arrive as strings
-     * that PHP does not convert to the integer they denote.
+     * Newer PHPDoc parsers normalize literals to decimal. Older versions preserve the original base.
      */
-    private static function parseIntegerLiteral(string $literal): int
+    private static function parseIntegerLiteral(string $literal): ?int
     {
         $isNegative = str_starts_with($literal, '-');
-        $digits = ltrim($literal, '+-');
+        $digits = strtolower(ltrim($literal, '+-'));
+
+        if (str_starts_with($digits, '0x')) {
+            return self::parseHexLiteral(substr($digits, 2), $isNegative);
+        }
 
         $value = match (true) {
-            str_starts_with(strtolower($digits), '0x') => hexdec(substr($digits, 2)),
-            str_starts_with(strtolower($digits), '0b') => bindec(substr($digits, 2)),
-            str_starts_with(strtolower($digits), '0o') => octdec(substr($digits, 2)),
+            str_starts_with($digits, '0b') => bindec(substr($digits, 2)),
+            str_starts_with($digits, '0o') => octdec(substr($digits, 2)),
             strlen($digits) > 1 && $digits[0] === '0' => octdec(substr($digits, 1)),
-            default => (int) $digits,
+            default => null,
         };
+
+        if ($value === null) {
+            return filter_var($literal, FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE);
+        }
 
         return $isNegative ? -(int) $value : (int) $value;
     }
 
-    private static function parseHexLiteralType(string $literal): ?IntegerType
+    private static function parseHexLiteral(string $hexDigits, bool $isNegative): ?int
     {
-        $isNegative = str_starts_with($literal, '-');
-        $digits = ltrim($literal, '+-');
-
-        if (! str_starts_with(strtolower($digits), '0x')) {
-            return null;
-        }
-
-        $hexDigits = ltrim(strtolower(substr($digits, 2)), '0');
+        $hexDigits = ltrim($hexDigits, '0');
         $limit = $isNegative ? dechex(PHP_INT_MIN) : dechex(PHP_INT_MAX);
 
         if (strlen($hexDigits) > strlen($limit)
             || (strlen($hexDigits) === strlen($limit) && strcmp($hexDigits, $limit) > 0)) {
-            return new IntegerType;
+            return null;
         }
 
         if ($isNegative && $hexDigits === $limit) {
-            return new LiteralIntegerType(PHP_INT_MIN);
+            return PHP_INT_MIN;
         }
 
-        return new LiteralIntegerType(self::parseIntegerLiteral($literal));
+        $value = (int) hexdec($hexDigits);
+
+        return $isNegative ? -$value : $value;
     }
 
     /**

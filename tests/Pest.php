@@ -210,8 +210,7 @@ function analyzeFile(
         }
     }
 
-    // Should this be here? Index must be global?
-    resolveReferences($index, new ReferenceTypeResolver($index));
+    resolveFunctionReferences($index);
 
     return new AnalysisResult($index);
 }
@@ -228,7 +227,7 @@ function analyzeClass(string $className, array $extensions = []): AnalysisResult
     return new AnalysisResult($infer->index);
 }
 
-function resolveReferences(Index $index, ReferenceTypeResolver $referenceResolver)
+function resolveFunctionReferences(Index $index)
 {
     foreach ($index->functionsDefinitions as $functionDefinition) {
         $fnScope = new Scope(
@@ -239,19 +238,6 @@ function resolveReferences(Index $index, ReferenceTypeResolver $referenceResolve
         );
         FunctionLikeAstDefinitionBuilder::resolveFunctionParameterDefaults($fnScope, $functionDefinition);
         FunctionLikeAstDefinitionBuilder::resolveFunctionReturnReferences($fnScope, $functionDefinition);
-    }
-
-    foreach ($index->classesDefinitions as $classDefinition) {
-        foreach ($classDefinition->methods as $name => $methodDefinition) {
-            $methodScope = new Scope(
-                $index,
-                new NodeTypesResolver,
-                new ScopeContext($classDefinition, $methodDefinition),
-                new FileNameResolver(new NameContext(new Throwing)),
-            );
-            FunctionLikeAstDefinitionBuilder::resolveFunctionParameterDefaults($methodScope, $methodDefinition);
-            FunctionLikeAstDefinitionBuilder::resolveFunctionReturnReferences($methodScope, $methodDefinition);
-        }
     }
 }
 
