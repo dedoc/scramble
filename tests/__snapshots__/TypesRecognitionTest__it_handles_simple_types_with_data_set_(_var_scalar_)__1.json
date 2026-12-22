@@ -1,3 +1,7 @@
 {
-    "type": "string"
+    "type": [
+        "string",
+        "number",
+        "boolean"
+    ]
 }
