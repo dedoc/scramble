@@ -20,6 +20,14 @@ test('finds constructed and factory instances at the requested depth', function 
     'direct callees' => [1, [ChildTarget_InstanceQueryTest::class, Target_InstanceQueryTest::class, ChildTarget_InstanceQueryTest::class]],
 ]);
 
+test('finds the child factory result after resolving the parent factory', function () {
+    $instances = interproceduralQuery([Instances_InstanceQueryTest::class, 'factories'])
+        ->instancesOf(ChildTarget_InstanceQueryTest::class)
+        ->get(depth: 0);
+
+    expect($instances)->toHaveCount(1);
+});
+
 test('filters instances by their origin', function () {
     $instances = interproceduralQuery([Instances_InstanceQueryTest::class, 'handle'])
         ->instancesOf(Target_InstanceQueryTest::class)
@@ -80,10 +88,22 @@ class Target_InstanceQueryTest
     }
 }
 
-class ChildTarget_InstanceQueryTest extends Target_InstanceQueryTest {}
+class ChildTarget_InstanceQueryTest extends Target_InstanceQueryTest
+{
+    public static function make(): self
+    {
+        return new self;
+    }
+}
 
 class Instances_InstanceQueryTest
 {
+    public function factories(): void
+    {
+        Target_InstanceQueryTest::make();
+        ChildTarget_InstanceQueryTest::make();
+    }
+
     public function nullable(): void
     {
         ChildTarget_InstanceQueryTest::optional();
