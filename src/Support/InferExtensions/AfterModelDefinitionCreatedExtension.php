@@ -48,7 +48,7 @@ class AfterModelDefinitionCreatedExtension implements AfterClassDefinitionCreate
 
     public function getStaticMethodReturnType(StaticMethodCallEvent $event): ?Type
     {
-        if (! $definition = $event->scope->index->getClass($event->callee)) {
+        if (! $definition = $event->index->getClass($event->callee)) {
             return null;
         }
 

@@ -16,6 +16,7 @@ use Dedoc\Scramble\Infer\Extensions\PropertyTypeExtension;
 use Dedoc\Scramble\Infer\Extensions\StaticMethodReturnTypeExtension;
 use Dedoc\Scramble\Infer\Scope\GlobalScope;
 use Dedoc\Scramble\Infer\Scope\Scope;
+use Dedoc\Scramble\Infer\Services\CallContext;
 use Dedoc\Scramble\Infer\Services\ReferenceTypeResolver;
 use Dedoc\Scramble\Infer\Services\TypeRefiner;
 use Dedoc\Scramble\Support\InferExtensions\Concerns\ExtractsLiteralArrayKeys;
@@ -395,7 +396,7 @@ class ModelExtension implements MethodReturnTypeExtension, PropertyTypeExtension
         }
 
         return $this->getPropertyType(
-            new PropertyFetchEvent($event->getInstance(), $key->value, $event->scope)
+            new PropertyFetchEvent($event->getInstance(), $key->value, $event->index, CallContext::global())
         );
     }
 
@@ -419,7 +420,7 @@ class ModelExtension implements MethodReturnTypeExtension, PropertyTypeExtension
             }
 
             $propertyType = $this->getPropertyType(
-                new PropertyFetchEvent($event->getInstance(), (string) $literalKey, $event->scope),
+                new PropertyFetchEvent($event->getInstance(), (string) $literalKey, $event->index, CallContext::global()),
             );
 
             if (! $propertyType) {
@@ -460,7 +461,7 @@ class ModelExtension implements MethodReturnTypeExtension, PropertyTypeExtension
             ->get('attributes', collect())
             ->map(function ($_, $name) use ($instance, $scope) {
                 $propertyType = $this->getPropertyType(
-                    new PropertyFetchEvent($instance, $name, $scope),
+                    new PropertyFetchEvent($instance, $name, $scope->index, CallContext::global()),
                 );
 
                 if (! $propertyType) {

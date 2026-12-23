@@ -261,8 +261,9 @@ class ReferenceTypeResolver
             if ($returnType = Context::getInstance()->extensionsBroker->getAnyMethodReturnType(new AnyMethodCallEvent(
                 instance: $calleeType instanceof TemplateType ? ($calleeType->is ?: new MixedType) : $calleeType,
                 name: $type->methodName,
-                scope: $callContext->toScope($this->index), // @phpstan-ignore method.deprecated
                 arguments: $arguments,
+                index: $this->index,
+                context: $callContext,
                 methodDefiningClassName: $classDefinition
                     ? $classDefinition->getMethodDefiningClassName($type->methodName, $this->index)
                     : ($calleeType instanceof ObjectType ? $calleeType->name : null),
@@ -287,8 +288,9 @@ class ReferenceTypeResolver
             if ($returnType = Context::getInstance()->extensionsBroker->getMethodReturnType(new MethodCallEvent(
                 instance: $calleeType,
                 name: $type->methodName,
-                scope: $callContext->toScope($this->index), // @phpstan-ignore method.deprecated
                 arguments: $arguments,
+                index: $this->index,
+                context: $callContext,
                 methodDefiningClassName: $classDefinition ? $classDefinition->getMethodDefiningClassName($type->methodName, $this->index) : $calleeType->name,
             ))) {
                 return $this->finalizeStatic($returnType, $calleeType);
@@ -335,8 +337,9 @@ class ReferenceTypeResolver
         if ($isStaticCall && $returnType = Context::getInstance()->extensionsBroker->getStaticMethodReturnType(new StaticMethodCallEvent(
             callee: $contextualClassName,
             name: $type->methodName,
-            scope: $callContext->toScope($this->index), // @phpstan-ignore method.deprecated
             arguments: $arguments,
+            index: $this->index,
+            context: $callContext,
         ))) {
             return $returnType;
         }
@@ -350,8 +353,9 @@ class ReferenceTypeResolver
             $returnType = Context::getInstance()->extensionsBroker->getMethodReturnType(new MethodCallEvent(
                 instance: new SelfType($callContext->calledClass->name),
                 name: $type->methodName,
-                scope: $callContext->toScope($this->index), // @phpstan-ignore method.deprecated
                 arguments: $arguments,
+                index: $this->index,
+                context: $callContext,
                 methodDefiningClassName: $definingMethodName,
             ));
 
@@ -404,8 +408,9 @@ class ReferenceTypeResolver
             if ($callee instanceof CallableStringType) {
                 $returnType = Context::getInstance()->extensionsBroker->getFunctionReturnType(new FunctionCallEvent(
                     name: $callee->name,
-                    scope: $callContext->toScope($this->index), // @phpstan-ignore method.deprecated
                     arguments: $arguments,
+                    index: $this->index,
+                    context: $callContext,
                 ));
 
                 if ($returnType) {
@@ -464,8 +469,9 @@ class ReferenceTypeResolver
         if (Context::getInstance()->extensionsBroker->getMethodReturnType(new MethodCallEvent(
             instance: $typeBeingConstructed,
             name: '__construct',
-            scope: $callContext->toScope($this->index), // @phpstan-ignore method.deprecated
             arguments: $arguments,
+            index: $this->index,
+            context: $callContext,
             methodDefiningClassName: $contextualClassName,
         )) instanceof VoidType) {
             return $typeBeingConstructed;

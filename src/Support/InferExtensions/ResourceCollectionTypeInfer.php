@@ -35,15 +35,15 @@ class ResourceCollectionTypeInfer implements MethodReturnTypeExtension
                 && count($event->getInstance()->templateTypes) === 1;
 
             if ($isManualAnnotation) {
-                return $this->getCollectionType($event->getInstance(), $event->scope->index);
+                return $this->getCollectionType($event->getInstance(), $event->index);
             }
 
             return null; // default behavior
         }
 
-        $parentType = $this->getCollectionType($event->getInstance(), $event->scope->index);
+        $parentType = $this->getCollectionType($event->getInstance(), $event->index);
 
-        $realType = $event->getDefinition()->getMethodDefinition('toArray')?->getReturnType();
+        $realType = $event->getDefinition()?->getMethodDefinition('toArray')?->getReturnType();
         if ($realType instanceof UnknownType) {
             /**
              * When inferred return type of `toArray` method cannot be inferred, we'd like to fall back to

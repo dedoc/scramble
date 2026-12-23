@@ -174,8 +174,9 @@ class FunctionLikeAstDefinitionBuilder implements FunctionLikeDefinitionBuilder
             definition: $methodDefinition,
             calledDefinition: $shallowMethodDefinition,
             node: $methodCall,
-            scope: $fnScope,
             arguments: new UnresolvableArgumentTypeBag($fnScope->getArgsTypes($methodCall->args)),
+            index: $fnScope->index,
+            context: CallContext::fromScope($fnScope), // @phpstan-ignore staticMethod.deprecated
         ));
     }
 
@@ -194,9 +195,10 @@ class FunctionLikeAstDefinitionBuilder implements FunctionLikeDefinitionBuilder
         $event = new MethodCallEvent(
             $calleeType,
             $methodCall->name->name,
-            $fnScope,
             new UnresolvableArgumentTypeBag($fnScope->getArgsTypes($methodCall->args)),
-            $calleeType->name
+            $calleeType->name,
+            $fnScope->index,
+            CallContext::fromScope($fnScope), // @phpstan-ignore staticMethod.deprecated
         );
 
         $exceptions = Context::getInstance()->extensionsBroker->getMethodCallExceptions($event);
@@ -240,8 +242,9 @@ class FunctionLikeAstDefinitionBuilder implements FunctionLikeDefinitionBuilder
             definition: $methodDefinition,
             calledDefinition: $shallowMethodDefinition,
             node: $methodCall,
-            scope: $fnScope,
             arguments: new UnresolvableArgumentTypeBag($fnScope->getArgsTypes($methodCall->args)),
+            index: $fnScope->index,
+            context: CallContext::fromScope($fnScope), // @phpstan-ignore staticMethod.deprecated
         ));
     }
 
@@ -261,8 +264,9 @@ class FunctionLikeAstDefinitionBuilder implements FunctionLikeDefinitionBuilder
             definition: $methodDefinition,
             calledDefinition: $functionDefinition,
             node: $call,
-            scope: $fnScope,
             arguments: new UnresolvableArgumentTypeBag($fnScope->getArgsTypes($call->args)),
+            index: $fnScope->index,
+            context: CallContext::fromScope($fnScope), // @phpstan-ignore staticMethod.deprecated
         ));
     }
 

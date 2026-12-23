@@ -9,6 +9,7 @@ use Dedoc\Scramble\Infer\Extensions\Event\MethodCallEvent;
 use Dedoc\Scramble\Infer\Extensions\Event\PropertyFetchEvent;
 use Dedoc\Scramble\Infer\Scope\GlobalScope;
 use Dedoc\Scramble\Infer\Scope\Scope;
+use Dedoc\Scramble\Infer\Services\CallContext;
 use Dedoc\Scramble\Infer\UnresolvableArgumentTypeBag;
 
 class ObjectType extends AbstractType
@@ -68,7 +69,8 @@ class ObjectType extends AbstractType
         if ($propertyType = Context::getInstance()->extensionsBroker->getPropertyType(new PropertyFetchEvent(
             instance: $this,
             name: $propertyName,
-            scope: $scope,
+            index: $scope->index,
+            context: CallContext::fromScope($scope), // @phpstan-ignore staticMethod.deprecated
         ))) {
             return $propertyType;
         }
@@ -101,7 +103,8 @@ class ObjectType extends AbstractType
         if ($returnType = Context::getInstance()->extensionsBroker->getMethodReturnType(new MethodCallEvent(
             instance: $this,
             name: $methodName,
-            scope: $scope,
+            index: $scope->index,
+            context: CallContext::fromScope($scope), // @phpstan-ignore staticMethod.deprecated
             arguments: $arguments,
             methodDefiningClassName: $classDefinition ? $classDefinition->getMethodDefiningClassName($methodName, $scope->index) : $this->name,
         ))) {

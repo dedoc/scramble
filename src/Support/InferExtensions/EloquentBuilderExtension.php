@@ -34,7 +34,7 @@ class EloquentBuilderExtension implements MethodReturnTypeExtension
             return $this->forwardRelationCallToRelatedModelBuilder($event);
         }
 
-        if ($event->getDefinition()->hasMethodDefinition($event->getName())) {
+        if ($event->getDefinition()?->hasMethodDefinition($event->getName())) {
             return $this->handleExistingMethodReturnType($event);
         }
 
@@ -163,7 +163,7 @@ class EloquentBuilderExtension implements MethodReturnTypeExtension
             return false;
         }
 
-        if ($event->scope->index->getClass($modelType->name)?->hasMethodDefinition(
+        if ($event->index->getClass($modelType->name)?->hasMethodDefinition(
             $this->getScopeMethodName($event->name),
         )) {
             return true;
