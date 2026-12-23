@@ -5,6 +5,8 @@ namespace Dedoc\Scramble\Infer\Reflector;
 use Closure;
 use Dedoc\Scramble\Infer;
 use Dedoc\Scramble\Infer\Definition\FunctionLikeDefinition;
+use Dedoc\Scramble\Infer\Scope\Index;
+use Dedoc\Scramble\Infer\Services\CallContext;
 use Dedoc\Scramble\Infer\Services\FileNameResolver;
 use Dedoc\Scramble\Infer\Services\FileParser;
 use Dedoc\Scramble\Infer\Visitors\PhpDocResolver;
@@ -151,11 +153,12 @@ class ClosureReflector
             withSideEffects: $withSideEffects,
         ))->build();
 
-        $scope = $closureDefinition->getScope();
+        $index = app(Index::class); // how do we inject this here? @todo fix
+        $context = CallContext::global();
 
-        Infer\DefinitionBuilders\FunctionLikeAstDefinitionBuilder::resolveFunctionParameterDefaults($scope, $closureDefinition);
-        Infer\DefinitionBuilders\FunctionLikeAstDefinitionBuilder::resolveFunctionReturnReferences($scope, $closureDefinition);
-        Infer\DefinitionBuilders\FunctionLikeAstDefinitionBuilder::resolveFunctionExceptions($scope, $closureDefinition);
+        Infer\DefinitionBuilders\FunctionLikeAstDefinitionBuilder::resolveFunctionParameterDefaults($index, $context, $closureDefinition);
+        Infer\DefinitionBuilders\FunctionLikeAstDefinitionBuilder::resolveFunctionReturnReferences($index, $context, $closureDefinition);
+        Infer\DefinitionBuilders\FunctionLikeAstDefinitionBuilder::resolveFunctionExceptions($index, $context, $closureDefinition);
 
         return $closureDefinition;
     }

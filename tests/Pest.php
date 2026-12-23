@@ -6,6 +6,7 @@ use Dedoc\Scramble\Infer\Scope\Index;
 use Dedoc\Scramble\Infer\Scope\NodeTypesResolver;
 use Dedoc\Scramble\Infer\Scope\Scope;
 use Dedoc\Scramble\Infer\Scope\ScopeContext;
+use Dedoc\Scramble\Infer\Services\CallContext;
 use Dedoc\Scramble\Infer\Services\FileNameResolver;
 use Dedoc\Scramble\Infer\Services\FileParser;
 use Dedoc\Scramble\Infer\Services\ReferenceTypeResolver;
@@ -219,14 +220,8 @@ function analyzeClass(string $className, array $extensions = []): AnalysisResult
 function resolveFunctionReferences(Index $index)
 {
     foreach ($index->functionsDefinitions as $functionDefinition) {
-        $fnScope = new Scope(
-            $index,
-            new NodeTypesResolver,
-            new ScopeContext(functionDefinition: $functionDefinition),
-            new FileNameResolver(new NameContext(new Throwing)),
-        );
-        FunctionLikeAstDefinitionBuilder::resolveFunctionParameterDefaults($fnScope, $functionDefinition);
-        FunctionLikeAstDefinitionBuilder::resolveFunctionReturnReferences($fnScope, $functionDefinition);
+        FunctionLikeAstDefinitionBuilder::resolveFunctionParameterDefaults($index, CallContext::global(), $functionDefinition);
+        FunctionLikeAstDefinitionBuilder::resolveFunctionReturnReferences($index, CallContext::global(), $functionDefinition);
     }
 }
 

@@ -3,7 +3,7 @@
 namespace Dedoc\Scramble\Infer;
 
 use Dedoc\Scramble\Infer\Contracts\ArgumentTypeBag;
-use Dedoc\Scramble\Infer\Scope\Scope;
+use Dedoc\Scramble\Infer\Services\CallContext;
 use Dedoc\Scramble\Infer\Services\ReferenceTypeResolver;
 use Dedoc\Scramble\Support\Type\Type;
 use Dedoc\Scramble\Support\Type\UnknownType;
@@ -13,12 +13,16 @@ class AutoResolvingArgumentTypeBag implements ArgumentTypeBag
     /**
      * @param  array<array-key, Type>  $arguments
      */
-    public function __construct(private Scope $scope, private array $arguments) {}
+    public function __construct(
+        private array $arguments,
+        private ReferenceTypeResolver $resolver,
+        private CallContext $callContext,
+    ) {}
 
     public function get(string $name, int $position, ?Type $default = new UnknownType): ?Type
     {
         if ($argumentType = $this->arguments[$name] ?? $this->arguments[$position] ?? null) {
-            return ReferenceTypeResolver::getInstance()->resolve($this->scope, $argumentType);
+            return $this->resolver->resolveInContext($argumentType, $this->callContext);
         }
 
         return $default;
@@ -27,15 +31,16 @@ class AutoResolvingArgumentTypeBag implements ArgumentTypeBag
     public function map(callable $cb): ArgumentTypeBag
     {
         return new self(
-            $this->scope,
             collect($this->arguments)->map(fn ($t, $key) => $cb($t, $key))->all(),
+            $this->resolver,
+            $this->callContext,
         );
     }
 
     public function all(): array
     {
         return array_map(
-            fn ($t) => ReferenceTypeResolver::getInstance()->resolve($this->scope, $t),
+            fn (Type $type) => $this->resolver->resolveInContext($type, $this->callContext),
             $this->arguments,
         );
     }

@@ -15,6 +15,7 @@ use Dedoc\Scramble\Infer\Scope\LazyShallowReflectionIndex;
 use Dedoc\Scramble\Infer\Scope\NodeTypesResolver;
 use Dedoc\Scramble\Infer\Scope\Scope;
 use Dedoc\Scramble\Infer\Scope\ScopeContext;
+use Dedoc\Scramble\Infer\Services\CallContext;
 use Dedoc\Scramble\Infer\Services\FileNameResolver;
 use Dedoc\Scramble\Infer\Services\ReferenceTypeResolver;
 use Dedoc\Scramble\Infer\Services\ShallowTypeResolver;
@@ -338,12 +339,13 @@ class FunctionLikeAstDefinitionBuilder implements FunctionLikeDefinitionBuilder
         return $type;
     }
 
-    public static function resolveFunctionExceptions(Scope $scope, FunctionLikeDefinition $functionLikeDefinition): void
+    public static function resolveFunctionExceptions(Index $index, CallContext $context, FunctionLikeDefinition $functionLikeDefinition): void
     {
+        $resolver = new ReferenceTypeResolver($index);
         $functionType = $functionLikeDefinition->type;
 
         foreach ($functionType->exceptions as $i => $exceptionType) {
-            $exception = (new ReferenceTypeResolver($scope->index))->resolve($scope, $exceptionType);
+            $exception = $resolver->resolveInContext($exceptionType, $context);
             if (! $exception instanceof ObjectType) {
                 continue;
             }
@@ -351,21 +353,22 @@ class FunctionLikeAstDefinitionBuilder implements FunctionLikeDefinitionBuilder
         }
     }
 
-    public static function resolveFunctionReturnReferences(Scope $scope, FunctionLikeDefinition $functionLikeDefinition): void
+    public static function resolveFunctionReturnReferences(Index $index, CallContext $context, FunctionLikeDefinition $functionLikeDefinition): void
     {
+        $resolver = new ReferenceTypeResolver($index);
         $functionType = $functionLikeDefinition->type;
 
         $returnType = $functionType->getReturnType();
-        $resolvedReference = (new ReferenceTypeResolver($scope->index))->resolve($scope, $returnType);
+        $resolvedReference = $resolver->resolveInContext($returnType, $context);
         $functionType->setReturnType($resolvedReference);
     }
 
-    public static function resolveFunctionParameterDefaults(Scope $scope, FunctionLikeDefinition $functionLikeDefinition): void
+    public static function resolveFunctionParameterDefaults(Index $index, CallContext $context, FunctionLikeDefinition $functionLikeDefinition): void
     {
-        $referenceTypeResolver = new ReferenceTypeResolver($scope->index);
+        $resolver = new ReferenceTypeResolver($index);
 
         foreach ($functionLikeDefinition->argumentsDefaults as $name => $argumentDefault) {
-            $functionLikeDefinition->argumentsDefaults[$name] = $referenceTypeResolver->resolve($scope, $argumentDefault);
+            $functionLikeDefinition->argumentsDefaults[$name] = $resolver->resolveInContext($argumentDefault, $context);
         }
     }
 }

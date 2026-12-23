@@ -59,11 +59,17 @@ class ReferenceTypeResolver
 
     public function resolve(Scope $scope, Type $type): Type
     {
+        return $this->resolveInContext($type, CallContext::fromScope($scope)); // @phpstan-ignore staticMethod.deprecated (Scope-based entry point.)
+    }
+
+    /** @internal */
+    public function resolveInContext(Type $type, CallContext $callContext): Type
+    {
         $originalType = $type;
 
         $resolvedType = RecursionGuard::run(
             $type,
-            fn () => (new TypeWalker)->map($type, fn (Type $t) => $this->doResolve($t, $type, $scope)),
+            fn () => (new TypeWalker)->map($type, fn (Type $t) => $this->doResolve($type, $callContext, $t)),
             onInfiniteRecursion: fn () => new UnknownType('really bad self reference'),
         );
 
@@ -71,17 +77,17 @@ class ReferenceTypeResolver
         return $this->finalizeType($resolvedType, $originalType);
     }
 
-    private function doResolve(Type $t, Type $type, Scope $scope): Type
+    private function doResolve(Type $type, CallContext $callContext, Type $t): Type
     {
         $resolved = match ($t::class) {
-            ConstFetchReferenceType::class => $this->resolveConstFetchReferenceType($scope, $t),
-            MethodCallReferenceType::class => $this->resolveMethodCallReferenceType($scope, $t),
-            StaticMethodCallReferenceType::class => $this->resolveStaticMethodCallReferenceType($scope, $t),
-            CallableCallReferenceType::class => $this->resolveCallableCallReferenceType($scope, $t),
-            NewCallReferenceType::class => $this->resolveNewCallReferenceType($scope, $t),
-            PropertyFetchReferenceType::class => $this->resolvePropertyFetchReferenceType($scope, $t),
-            PropertyAssignReferenceType::class => $this->resolvePropertyAssignReferenceType($scope, $t),
-            PotentialMethodMutatingCallType::class => $this->resolvePotentialMethodMutatingCallType($scope, $t),
+            ConstFetchReferenceType::class => $this->resolveConstFetchReferenceType($t, $callContext),
+            MethodCallReferenceType::class => $this->resolveMethodCallReferenceType($t, $callContext),
+            StaticMethodCallReferenceType::class => $this->resolveStaticMethodCallReferenceType($t, $callContext),
+            CallableCallReferenceType::class => $this->resolveCallableCallReferenceType($t, $callContext),
+            NewCallReferenceType::class => $this->resolveNewCallReferenceType($t, $callContext),
+            PropertyFetchReferenceType::class => $this->resolvePropertyFetchReferenceType($t, $callContext),
+            PropertyAssignReferenceType::class => $this->resolvePropertyAssignReferenceType($t, $callContext),
+            PotentialMethodMutatingCallType::class => $this->resolvePotentialMethodMutatingCallType($t, $callContext),
             default => null,
         };
 
@@ -93,38 +99,38 @@ class ReferenceTypeResolver
             return new UnknownType('self reference');
         }
 
-        return $this->withNullsafeShortCircuitType($t, $resolved, $scope);
+        return $this->withNullsafeShortCircuitType($t, $callContext, $resolved);
     }
 
-    private function withNullsafeShortCircuitType(Type $original, Type $resolved, Scope $scope): Type
+    private function withNullsafeShortCircuitType(Type $original, CallContext $callContext, Type $resolved): Type
     {
-        if ($resolved instanceof DeferredPropertyFetchType || ! $this->hasNullsafeShortCircuitType($original, $scope)) {
+        if ($resolved instanceof DeferredPropertyFetchType || ! $this->hasNullsafeShortCircuitType($original, $callContext)) {
             return $resolved;
         }
 
         return Union::wrap([$resolved, new NullType]);
     }
 
-    private function hasNullsafeShortCircuitType(Type $original, Scope $scope): bool
+    private function hasNullsafeShortCircuitType(Type $original, CallContext $callContext): bool
     {
         if ($original instanceof MethodCallReferenceType) {
             if ($original->isNullsafe) {
                 return TypeHelper::canContainNull(
-                    $this->resolveAndNormalizeCallee($scope, $original->callee),
+                    $this->resolveAndNormalizeCallee($original->callee, $callContext),
                 );
             }
 
-            return $this->hasNullsafeShortCircuitType($original->callee, $scope);
+            return $this->hasNullsafeShortCircuitType($original->callee, $callContext);
         }
 
         if ($original instanceof PropertyFetchReferenceType) {
             if ($original->isNullsafe) {
                 return TypeHelper::canContainNull(
-                    $this->resolveAndNormalizeCallee($scope, $original->object),
+                    $this->resolveAndNormalizeCallee($original->object, $callContext),
                 );
             }
 
-            return $this->hasNullsafeShortCircuitType($original->object, $scope);
+            return $this->hasNullsafeShortCircuitType($original->object, $callContext);
         }
 
         return false;
@@ -134,17 +140,17 @@ class ReferenceTypeResolver
      * When a parent method returns `static`, chained calls on that value must still resolve
      * methods on the current class (late static binding), without widening the return type.
      */
-    private function resolveStaticCalleeForMethodLookup(Scope $scope, Type $calleeType): Type
+    private function resolveStaticCalleeForMethodLookup(Type $calleeType, CallContext $callContext): Type
     {
         // A forwarded parent method still dispatches $this on the child.
-        $isThis = $calleeType instanceof SelfType && $calleeType->name === $scope->functionDefinition()?->definingClassName;
+        $isThis = $calleeType instanceof SelfType && $calleeType->name === $callContext->definingClassName;
 
         if (
             $calleeType instanceof ObjectType
             && ($calleeType->name === StaticReference::STATIC || $isThis)
-            && $scope->context->classDefinition
+            && $callContext->calledClass
         ) {
-            return new SelfType($scope->context->classDefinition->name);
+            return new SelfType($callContext->calledClass->name);
         }
 
         return $calleeType;
@@ -208,18 +214,17 @@ class ReferenceTypeResolver
             new ConcatenatedStringInliningTypeVisitor,
         ]);
 
-        return $traverser
-            ->traverse($type)
-            ->mergeAttributes($attributes)
-            ->setOriginal($originalType); // @phpstan-ignore method.deprecated
+        $finalized = $traverser->traverse($type)->mergeAttributes($attributes);
+
+        return $finalized->setOriginal($originalType); // @phpstan-ignore method.deprecated
     }
 
-    private function resolveConstFetchReferenceType(Scope $scope, ConstFetchReferenceType $type): Type
+    private function resolveConstFetchReferenceType(ConstFetchReferenceType $type, CallContext $callContext): Type
     {
         $contextualCalleeName = $type->callee;
 
         if ($contextualCalleeName instanceof StaticReference) {
-            $contextualCalleeName = static::resolveClassName($scope, $contextualCalleeName->keyword);
+            $contextualCalleeName = self::resolveContextClassName($contextualCalleeName->keyword, $callContext, $this->index);
 
             // This can only happen if any of static reserved keyword used in non-class context – hence considering not possible for now.
             if (! $contextualCalleeName) {
@@ -227,20 +232,27 @@ class ReferenceTypeResolver
             }
         }
 
-        return (new ConstFetchTypeGetter)($scope, $contextualCalleeName, $type->constName);
+        return (new ConstFetchTypeGetter)($callContext->toScope($this->index), $contextualCalleeName, $type->constName); // @phpstan-ignore method.deprecated
     }
 
-    private function resolveMethodCallReferenceType(Scope $scope, MethodCallReferenceType $type): Type
+    private function resolveMethodCallReferenceType(MethodCallReferenceType $type, CallContext $callContext): Type
     {
-        $calleeType = $this->resolveAndNormalizeCallee($scope, $type->callee);
-        $arguments = new AutoResolvingArgumentTypeBag($scope, $type->arguments);
+        $calleeType = $this->resolveAndNormalizeCallee($type->callee, $callContext);
+        $arguments = new AutoResolvingArgumentTypeBag($type->arguments, $this, $callContext);
+
+        // return $this->operations->callMethod(
+        //     $calleeType,
+        //     $type->methodName,
+        //     $arguments,
+        //     $callContext,
+        // );
 
         $calleeAllTypes = $calleeType instanceof Union
             ? $calleeType->types
             : [$calleeType];
 
-        return Union::wrap(array_map(function (Type $calleeType) use ($scope, $type, $arguments) {
-            $calleeType = $this->resolveStaticCalleeForMethodLookup($scope, $calleeType);
+        return Union::wrap(array_map(function (Type $calleeType) use ($callContext, $type, $arguments) {
+            $calleeType = $this->resolveStaticCalleeForMethodLookup($calleeType, $callContext);
 
             $classDefinition = $calleeType instanceof ObjectType
                 ? $this->index->getClass($calleeType->name)
@@ -249,10 +261,10 @@ class ReferenceTypeResolver
             if ($returnType = Context::getInstance()->extensionsBroker->getAnyMethodReturnType(new AnyMethodCallEvent(
                 instance: $calleeType instanceof TemplateType ? ($calleeType->is ?: new MixedType) : $calleeType,
                 name: $type->methodName,
-                scope: $scope,
+                scope: $callContext->toScope($this->index), // @phpstan-ignore method.deprecated
                 arguments: $arguments,
                 methodDefiningClassName: $classDefinition
-                    ? $classDefinition->getMethodDefiningClassName($type->methodName, $scope->index)
+                    ? $classDefinition->getMethodDefiningClassName($type->methodName, $this->index)
                     : ($calleeType instanceof ObjectType ? $calleeType->name : null),
             ))) {
                 return $this->finalizeStatic($returnType, $calleeType);
@@ -275,9 +287,9 @@ class ReferenceTypeResolver
             if ($returnType = Context::getInstance()->extensionsBroker->getMethodReturnType(new MethodCallEvent(
                 instance: $calleeType,
                 name: $type->methodName,
-                scope: $scope,
+                scope: $callContext->toScope($this->index), // @phpstan-ignore method.deprecated
                 arguments: $arguments,
-                methodDefiningClassName: $classDefinition ? $classDefinition->getMethodDefiningClassName($type->methodName, $scope->index) : $calleeType->name,
+                methodDefiningClassName: $classDefinition ? $classDefinition->getMethodDefiningClassName($type->methodName, $this->index) : $calleeType->name,
             ))) {
                 return $this->finalizeStatic($returnType, $calleeType);
             }
@@ -286,11 +298,11 @@ class ReferenceTypeResolver
                 return new UnknownType;
             }
 
-            if (! $methodDefinition = $calleeType->getMethodDefinition($type->methodName, $scope)) {
+            if (! $methodDefinition = $classDefinition->getMethodDefinition($type->methodName)) {
                 return new NeverType;
             }
 
-            $resultingType = $this->getFunctionCallResult($methodDefinition, new AutoResolvingArgumentTypeBag($scope, $type->arguments), $calleeType);
+            $resultingType = $this->getFunctionCallResult($methodDefinition, $arguments, $calleeType);
 
             if ($calleeType instanceof SelfType) {
                 return $resultingType;
@@ -301,22 +313,20 @@ class ReferenceTypeResolver
                 ? ($resultingType->is ?: new UnknownType)
                 : $resultingType;
 
-            $res = $this->finalizeStatic($resultingType, $calleeType);
-
-            return $res;
+            return $this->finalizeStatic($resultingType, $calleeType);
         }, $calleeAllTypes));
     }
 
-    private function resolveStaticMethodCallReferenceType(Scope $scope, StaticMethodCallReferenceType $type): Type
+    private function resolveStaticMethodCallReferenceType(StaticMethodCallReferenceType $type, CallContext $callContext): Type
     {
-        if (! $contextualClassName = $this->resolveContextualClassName($scope, $type->callee)) {
+        if (! $contextualClassName = $this->resolveClassNameOperand($type->callee, $callContext)) {
             return new UnknownType;
         }
 
-        $arguments = new AutoResolvingArgumentTypeBag($scope, $type->arguments);
+        $arguments = new AutoResolvingArgumentTypeBag($type->arguments, $this, $callContext);
 
         $isForwardingCall = in_array($type->callee, StaticReference::KEYWORDS, true);
-        $isStaticCall = ! $isForwardingCall || $scope->functionDefinition()?->isStatic;
+        $isStaticCall = ! $isForwardingCall || $callContext->isStatic;
 
         // Assuming callee here can be only string of known name. Reality is more complex than
         // that, but it is fine for now.
@@ -325,22 +335,22 @@ class ReferenceTypeResolver
         if ($isStaticCall && $returnType = Context::getInstance()->extensionsBroker->getStaticMethodReturnType(new StaticMethodCallEvent(
             callee: $contextualClassName,
             name: $type->methodName,
-            scope: $scope,
+            scope: $callContext->toScope($this->index), // @phpstan-ignore method.deprecated
             arguments: $arguments,
         ))) {
             return $returnType;
         }
 
         // Attempting extensions broker before potentially giving up on type inference
-        if (! $isStaticCall && $scope->context->classDefinition) {
-            $definingMethodName = ($definingClass = $scope->index->getClass($contextualClassName))
-                ? $definingClass->getMethodDefiningClassName($type->methodName, $scope->index)
+        if (! $isStaticCall && $callContext->calledClass) {
+            $definingMethodName = ($definingClass = $this->index->getClass($contextualClassName))
+                ? $definingClass->getMethodDefiningClassName($type->methodName, $this->index)
                 : $contextualClassName;
 
             $returnType = Context::getInstance()->extensionsBroker->getMethodReturnType(new MethodCallEvent(
-                instance: new SelfType($scope->context->classDefinition->name),
+                instance: new SelfType($callContext->calledClass->name),
                 name: $type->methodName,
-                scope: $scope,
+                scope: $callContext->toScope($this->index), // @phpstan-ignore method.deprecated
                 arguments: $arguments,
                 methodDefiningClassName: $definingMethodName,
             ));
@@ -354,9 +364,10 @@ class ReferenceTypeResolver
             return new UnknownType;
         }
 
-        $calledClass = $isForwardingCall ? ($scope->classDefinition() ?? $lookupClass) : $lookupClass;
+        $calledClass = $isForwardingCall ? ($callContext->calledClass ?? $lookupClass) : $lookupClass;
 
-        $method = $lookupClass->getUnboundMethodDefinition($type->methodName, $scope)
+        $method = $lookupClass
+            ->getUnboundMethodDefinition($type->methodName)
             ?->calledOn($calledClass);
 
         if (! $method) {
@@ -369,16 +380,16 @@ class ReferenceTypeResolver
         );
     }
 
-    private function resolveCallableCallReferenceType(Scope $scope, CallableCallReferenceType $type): Type
+    private function resolveCallableCallReferenceType(CallableCallReferenceType $type, CallContext $callContext): Type
     {
-        $callee = $this->resolveAndNormalizeCallee($scope, $type->callee);
-        $arguments = new AutoResolvingArgumentTypeBag($scope, $type->arguments);
+        $callee = $this->resolveAndNormalizeCallee($type->callee, $callContext);
+        $arguments = new AutoResolvingArgumentTypeBag($type->arguments, $this, $callContext);
 
         $calleeAllTypes = $callee instanceof Union
             ? $callee->types
             : [$callee];
 
-        return Union::wrap(array_map(function (Type $callee) use ($scope, $type, $arguments) {
+        return Union::wrap(array_map(function (Type $callee) use ($callContext, $type, $arguments) {
             /*
              * String can be callable, and object with `__invoke` can be callable as well.
              */
@@ -393,7 +404,7 @@ class ReferenceTypeResolver
             if ($callee instanceof CallableStringType) {
                 $returnType = Context::getInstance()->extensionsBroker->getFunctionReturnType(new FunctionCallEvent(
                     name: $callee->name,
-                    scope: $scope,
+                    scope: $callContext->toScope($this->index), // @phpstan-ignore method.deprecated
                     arguments: $arguments,
                 ));
 
@@ -403,9 +414,9 @@ class ReferenceTypeResolver
             }
 
             if ($callee instanceof ObjectType) {
-                return $this->resolve(
-                    $scope,
+                return $this->resolveInContext(
                     new MethodCallReferenceType($callee, '__invoke', $type->arguments),
+                    $callContext,
                 );
             }
 
@@ -430,13 +441,13 @@ class ReferenceTypeResolver
         }, $calleeAllTypes));
     }
 
-    private function resolveNewCallReferenceType(Scope $scope, NewCallReferenceType $type): Type
+    private function resolveNewCallReferenceType(NewCallReferenceType $type, CallContext $callContext): Type
     {
-        if (! $contextualClassName = $this->resolveContextualClassName($scope, $type->name)) {
+        if (! $contextualClassName = $this->resolveClassNameOperand($type->name, $callContext)) {
             return new UnknownType;
         }
 
-        $arguments = new AutoResolvingArgumentTypeBag($scope, $type->arguments);
+        $arguments = new AutoResolvingArgumentTypeBag($type->arguments, $this, $callContext);
 
         if (! $classDefinition = $this->index->getClass($contextualClassName)) {
             /*
@@ -453,7 +464,7 @@ class ReferenceTypeResolver
         if (Context::getInstance()->extensionsBroker->getMethodReturnType(new MethodCallEvent(
             instance: $typeBeingConstructed,
             name: '__construct',
-            scope: $scope,
+            scope: $callContext->toScope($this->index), // @phpstan-ignore method.deprecated
             arguments: $arguments,
             methodDefiningClassName: $contextualClassName,
         )) instanceof VoidType) {
@@ -470,13 +481,13 @@ class ReferenceTypeResolver
                 $classDefinition->properties,
             );
 
-        $constructorDefinition = $classDefinition->getMethodDefinition('__construct', $scope);
+        $constructorDefinition = $classDefinition->getMethodDefinition('__construct', $callContext->toScope($this->index)); // @phpstan-ignore method.deprecated
 
         $templatesMap = (new TemplateTypesSolver)
             ->getClassConstructorContextTemplates(
                 $classDefinition,
                 $constructorDefinition,
-                new AutoResolvingArgumentTypeBag($scope, $type->arguments),
+                $arguments,
             )
             ->prepend($propertyDefaultTemplateTypes);
 
@@ -490,7 +501,7 @@ class ReferenceTypeResolver
         );
     }
 
-    private function resolvePotentialMethodMutatingCallType(Scope $scope, PotentialMethodMutatingCallType $type): Type
+    private function resolvePotentialMethodMutatingCallType(PotentialMethodMutatingCallType $type, CallContext $callContext): Type
     {
         // Each state stores one predecessor. Resolve the history from oldest to newest without recursion.
         $callHistory = [];
@@ -507,7 +518,7 @@ class ReferenceTypeResolver
             $current->resolveLate = false;
         }
 
-        $resolvedSubject = $this->resolve($scope, $current);
+        $resolvedSubject = $this->resolveInContext($current, $callContext);
         $pendingFinalization = null;
 
         foreach (array_reverse($callHistory) as $state) {
@@ -521,8 +532,8 @@ class ReferenceTypeResolver
 
                 $callee = $this->normalizeResolvedCallee($resolvedSubject);
 
-                if ($this->isMutatingSelfMethod($scope, $callee, $call->methodName)) {
-                    $mutatedSubject = $this->resolvePotentialMethodMutatingCall($scope, $call, $callee);
+                if ($this->isMutatingSelfMethod($callee, $call->methodName)) {
+                    $mutatedSubject = $this->resolvePotentialMethodMutatingCall($call, $callContext, $callee);
 
                     if ($mutatedSubject !== $resolvedSubject) {
                         $resolvedSubject = $mutatedSubject;
@@ -531,7 +542,7 @@ class ReferenceTypeResolver
                 }
 
                 // A different return object ends this expression's effects on the original variable.
-                if ($index < count($state->calls) - 1 && ! $this->isSelfReturningMethodCall($scope, $callee, $call->methodName)) {
+                if ($index < count($state->calls) - 1 && ! $this->isSelfReturningMethodCall($callee, $call->methodName)) {
                     break;
                 }
             }
@@ -541,18 +552,18 @@ class ReferenceTypeResolver
     }
 
     private function resolvePotentialMethodMutatingCall(
-        Scope $scope,
         MethodCall $type,
+        CallContext $callContext,
         Type $callee,
     ): Type {
-        $arguments = new AutoResolvingArgumentTypeBag($scope, $type->arguments);
+        $arguments = new AutoResolvingArgumentTypeBag($type->arguments, $this, $callContext);
 
         $calleeAllTypes = $callee instanceof Union
             ? $callee->types
             : [$callee];
 
-        return Union::wrap(array_map(function (Type $callee) use ($scope, $type, $arguments) {
-            $callee = $this->resolveStaticCalleeForMethodLookup($scope, $callee);
+        return Union::wrap(array_map(function (Type $callee) use ($callContext, $type, $arguments) {
+            $callee = $this->resolveStaticCalleeForMethodLookup($callee, $callContext);
 
             if (! $callee instanceof ObjectType) {
                 return $callee;
@@ -562,7 +573,7 @@ class ReferenceTypeResolver
                 return $callee;
             }
 
-            if (! $methodDefinition = $calleeDefinition->getMethodDefinition($type->methodName, $scope)) {
+            if (! $methodDefinition = $calleeDefinition->getMethodDefinition($type->methodName, $callContext->toScope($this->index))) { // @phpstan-ignore method.deprecated
                 return $callee;
             }
 
@@ -594,7 +605,7 @@ class ReferenceTypeResolver
         }, $calleeAllTypes));
     }
 
-    private function isMutatingSelfMethod(Scope $scope, Type $type, string $methodName): bool
+    private function isMutatingSelfMethod(Type $type, string $methodName): bool
     {
         $members = $type instanceof Union ? $type->types : [$type];
 
@@ -607,7 +618,7 @@ class ReferenceTypeResolver
                 return false;
             }
 
-            if (! $method = $member->getMethodDefinition($methodName, $scope)) {
+            if (! $method = $this->index->getClass($member->name)?->getMethodDefinition($methodName)) {
                 return false;
             }
 
@@ -626,7 +637,7 @@ class ReferenceTypeResolver
         return true;
     }
 
-    private function isSelfReturningMethodCall(Scope $scope, Type $type, string $methodName): bool
+    private function isSelfReturningMethodCall(Type $type, string $methodName): bool
     {
         $members = $type instanceof Union ? $type->types : [$type];
 
@@ -639,7 +650,7 @@ class ReferenceTypeResolver
                 return false;
             }
 
-            if (! $method = $member->getMethodDefinition($methodName, $scope)) {
+            if (! $method = $this->index->getClass($member->name)?->getMethodDefinition($methodName)) {
                 return false;
             }
 
@@ -714,28 +725,28 @@ class ReferenceTypeResolver
         return true;
     }
 
-    private function resolvePropertyFetchReferenceType(Scope $scope, PropertyFetchReferenceType $type): Type
+    private function resolvePropertyFetchReferenceType(PropertyFetchReferenceType $type, CallContext $callContext): Type
     {
         if ($type->resolveLate && $type->object instanceof TemplateType) {
             return new DeferredPropertyFetchType(
                 $type->object,
                 $type->propertyName,
-                $scope,
+                $callContext->toScope($this->index), // @phpstan-ignore method.deprecated
                 $type->isNullsafe,
                 fallback: $type->object->is
-                    ? $this->resolve($scope, new PropertyFetchReferenceType($type->object->is, $type->propertyName, $type->isNullsafe))
+                    ? $this->resolveInContext(new PropertyFetchReferenceType($type->object->is, $type->propertyName, $type->isNullsafe), $callContext)
                     : null,
             );
         }
 
-        $objectType = $this->resolveAndNormalizeCallee($scope, $type->object);
+        $objectType = $this->resolveAndNormalizeCallee($type->object, $callContext);
         $mayBeUndefinedInCoalesce = TypeHelper::mayBeUndefinedInCoalesce($objectType);
         $objectAllTypes = $objectType instanceof Union
             ? $objectType->types
             : [$objectType];
 
-        $propertyType = Union::wrap(array_map(function (Type $objectType) use ($scope, $type, &$mayBeUndefinedInCoalesce) {
-            $objectType = $this->resolveStaticCalleeForMethodLookup($scope, $objectType);
+        $propertyType = Union::wrap(array_map(function (Type $objectType) use ($callContext, $type, &$mayBeUndefinedInCoalesce) {
+            $objectType = $this->resolveStaticCalleeForMethodLookup($objectType, $callContext);
 
             if ($objectType instanceof MixedType) {
                 return new UnknownType;
@@ -753,7 +764,7 @@ class ReferenceTypeResolver
                 return new UnknownType;
             }
 
-            $propertyType = $objectType->getPropertyType($type->propertyName, $scope);
+            $propertyType = $objectType->getPropertyType($type->propertyName, $callContext->toScope($this->index)); // @phpstan-ignore method.deprecated
 
             if ($objectType instanceof SelfType) {
                 return $propertyType;
@@ -770,15 +781,15 @@ class ReferenceTypeResolver
             : $propertyType;
     }
 
-    private function resolvePropertyAssignReferenceType(Scope $scope, PropertyAssignReferenceType $type): Type
+    private function resolvePropertyAssignReferenceType(PropertyAssignReferenceType $type, CallContext $callContext): Type
     {
-        $objectType = $this->resolve($scope, $type->object);
+        $objectType = $this->resolveInContext($type->object, $callContext);
 
         if (! $objectType instanceof ObjectType) {
             return $objectType;
         }
 
-        $assignedType = $this->resolve($scope, $type->value);
+        $assignedType = $this->resolveInContext($type->value, $callContext);
 
         $result = $objectType->withAssignedPropertyType($type->propertyName, $assignedType);
 
@@ -816,14 +827,14 @@ class ReferenceTypeResolver
      * Prepares the type of the value a method will be called on or a property will be fetched on. This includes
      * resolving the reference type and using the lower bound of if the callee is a template type.
      */
-    private function resolveAndNormalizeCallee(Scope $scope, Type $callee): Type
+    private function resolveAndNormalizeCallee(Type $callee, CallContext $callContext): Type
     {
         if ($callee instanceof PropertyFetchReferenceType && $callee->resolveLate) {
             $callee = clone $callee;
             $callee->resolveLate = false;
         }
 
-        return $this->normalizeResolvedCallee($this->resolve($scope, $callee));
+        return $this->normalizeResolvedCallee($this->resolveInContext($callee, $callContext));
     }
 
     private function normalizeResolvedCallee(Type $resolved): Type
@@ -839,10 +850,10 @@ class ReferenceTypeResolver
      * Resolves the name of the type for static context (when creating new objects and calling static methods):
      * For example: new static/new Object/static::X/Object::X/('Object')::X
      */
-    private function resolveContextualClassName(Scope $scope, Type|string $type): ?string
+    private function resolveClassNameOperand(Type|string $type, CallContext $callContext): ?string
     {
         if ($type instanceof Type) {
-            $resolvedNameType = $this->resolve($scope, $type);
+            $resolvedNameType = $this->resolveInContext($type, $callContext);
 
             if ($resolvedNameType instanceof LiteralStringType) {
                 return $resolvedNameType->value;
@@ -851,7 +862,7 @@ class ReferenceTypeResolver
             return null;
         }
 
-        return $this->resolveClassName($scope, $type);
+        return self::resolveContextClassName($type, $callContext, $this->index);
     }
 
     private function applySelfOutType(ObjectType $mutatingType, ?Type $selfOutType, TemplatesMap $inferredTemplates): ObjectType
@@ -964,15 +975,20 @@ class ReferenceTypeResolver
 
     public static function resolveClassName(Scope $scope, string $name): ?string
     {
+        return self::resolveContextClassName($name, CallContext::fromScope($scope), $scope->index); // @phpstan-ignore staticMethod.deprecated (Scope-based entry point.)
+    }
+
+    private static function resolveContextClassName(string $name, CallContext $callContext, Index $index): ?string
+    {
         if (! in_array($name, StaticReference::KEYWORDS)) {
             return $name;
         }
 
         return match ($name) {
-            StaticReference::SELF => $scope->context->functionDefinition?->definingClassName,
-            StaticReference::STATIC => $scope->context->classDefinition?->name,
-            StaticReference::PARENT => ($definingClassName = $scope->context->functionDefinition?->definingClassName)
-                ? $scope->index->getClass($definingClassName)?->parentFqn
+            StaticReference::SELF => $callContext->definingClassName,
+            StaticReference::STATIC => $callContext->calledClass?->name,
+            StaticReference::PARENT => ($definingClassName = $callContext->definingClassName)
+                ? $index->getClass($definingClassName)?->parentFqn
                 : null,
         };
     }

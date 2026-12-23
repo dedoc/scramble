@@ -11,6 +11,7 @@ use Dedoc\Scramble\Infer\Scope\GlobalScope;
 use Dedoc\Scramble\Infer\Scope\Index;
 use Dedoc\Scramble\Infer\Scope\Scope;
 use Dedoc\Scramble\Infer\Scope\ScopeContext;
+use Dedoc\Scramble\Infer\Services\CallContext;
 use Dedoc\Scramble\Infer\Services\FileNameResolver;
 use Dedoc\Scramble\PhpDoc\PhpDocTypeHelper;
 use Dedoc\Scramble\Scramble;
@@ -176,8 +177,9 @@ class ClassDefinition implements ClassDefinitionContract
     public function getUnboundMethodDefinition(string $name, Scope $scope = new GlobalScope, array $indexBuilders = [], bool $withSideEffects = false): ?FunctionLikeDefinition
     {
         $method = $this->lazilyLoadMethodDefinition($name) ?? $this->getFunctionLikeDefinitionBuiltFromReflection($name);
+
         if ($method && ! $method->isFullyAnalyzed()) {
-            return (new MethodAnalyzer($this->index ?? $scope->index, $this))->analyze($method, $indexBuilders, $withSideEffects);
+            return (new MethodAnalyzer($this->getIndex(), $this))->analyze($method, $indexBuilders, $withSideEffects);
         }
 
         return $method;
@@ -196,17 +198,11 @@ class ClassDefinition implements ClassDefinitionContract
         $method->unboundDefinition = $unbound;
         $method->type = clone $unbound->type;
 
-        if ($method instanceof FunctionLikeAstDefinition) {
-            $scope = clone $method->getScope();
-            $method->setScope($scope);
-        } else {
-            $scope = new GlobalScope($this->getIndex());
-        }
-        $scope->context = new ScopeContext($this, $method);
+        $context = CallContext::forMethod($this, $method);
 
-        FunctionLikeAstDefinitionBuilder::resolveFunctionParameterDefaults($scope, $method);
-        FunctionLikeAstDefinitionBuilder::resolveFunctionReturnReferences($scope, $method);
-        FunctionLikeAstDefinitionBuilder::resolveFunctionExceptions($scope, $method);
+        FunctionLikeAstDefinitionBuilder::resolveFunctionParameterDefaults($this->getIndex(), $context, $method);
+        FunctionLikeAstDefinitionBuilder::resolveFunctionReturnReferences($this->getIndex(), $context, $method);
+        FunctionLikeAstDefinitionBuilder::resolveFunctionExceptions($this->getIndex(), $context, $method);
 
         return $this->boundMethods[$unbound] = $method;
     }

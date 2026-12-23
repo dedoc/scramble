@@ -7,6 +7,7 @@ use Dedoc\Scramble\Infer\Extensions\Event\MethodCallEvent;
 use Dedoc\Scramble\Infer\Extensions\MethodReturnTypeExtension;
 use Dedoc\Scramble\Infer\Scope\GlobalScope;
 use Dedoc\Scramble\Infer\Scope\Index;
+use Dedoc\Scramble\Infer\Services\CallContext;
 use Dedoc\Scramble\Infer\Services\ReferenceTypeResolver;
 use Dedoc\Scramble\Support\Type\AbstractType;
 use Dedoc\Scramble\Support\Type\Contracts\LateResolvingType;
@@ -578,12 +579,14 @@ it('allows overriding types accepted by another type', function () {
     $def = new FunctionLikeDefinition($functionType);
 
     FunctionLikeAstDefinitionBuilder::resolveFunctionParameterDefaults(
-        new GlobalScope,
+        (new GlobalScope)->index,
+        CallContext::global(),
         $def,
     );
 
     FunctionLikeAstDefinitionBuilder::resolveFunctionReturnReferences(
-        new GlobalScope,
+        (new GlobalScope)->index,
+        CallContext::global(),
         $def,
     );
 
