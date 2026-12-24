@@ -45,6 +45,12 @@ class PhpDocTypeWalker
             foreach ($type->items as $itemType) {
                 static::traverse($itemType, $visitors);
             }
+            if ($unsealedType = $type->unsealedType ?? null) {
+                if ($unsealedType->keyType) {
+                    static::traverse($unsealedType->keyType, $visitors);
+                }
+                static::traverse($unsealedType->valueType, $visitors);
+            }
             $callVisitors($type, 'leave');
         }
 

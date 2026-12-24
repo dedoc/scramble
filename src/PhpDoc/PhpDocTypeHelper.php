@@ -25,6 +25,7 @@ use Dedoc\Scramble\Support\Type\Type;
 use Dedoc\Scramble\Support\Type\Union;
 use Dedoc\Scramble\Support\Type\UnknownType;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use PHPStan\PhpDocParser\Ast\ConstExpr\ConstExprFloatNode;
 use PHPStan\PhpDocParser\Ast\ConstExpr\ConstExprIntegerNode;
 use PHPStan\PhpDocParser\Ast\ConstExpr\ConstExprStringNode;
@@ -70,6 +71,12 @@ class PhpDocTypeHelper
         }
 
         if ($type instanceof ArrayShapeNode) {
+            $unsealed = self::toUnsealedType($type);
+
+            if (! $type->items && $unsealed) {
+                return $unsealed;
+            }
+
             return new KeyedArrayType(array_map(
                 function (ArrayShapeItemNode $t) {
                     $keyName = $t->keyName instanceof IdentifierTypeNode
@@ -83,7 +90,7 @@ class PhpDocTypeHelper
                     );
                 },
                 $type->items,
-            ));
+            ), unsealed: $unsealed);
         }
 
         if ($type instanceof ArrayTypeNode) {
@@ -175,6 +182,25 @@ class PhpDocTypeHelper
         }
 
         return new UnknownType('Unknown phpDoc type ['.$type.']');
+    }
+
+    private static function toUnsealedType(ArrayShapeNode $type): ?ArrayType
+    {
+        if ($type->sealed ?? true) {
+            return null;
+        }
+
+        $unsealedType = $type->unsealedType ?? null;
+        $isList = str_ends_with(Str::before((string) $type, '{'), 'list');
+
+        return new ArrayType(
+            value: $unsealedType ? static::toType($unsealedType->valueType) : new MixedType,
+            key: match (true) {
+                (bool) $unsealedType?->keyType => static::toType($unsealedType->keyType),
+                $isList => new IntegerType,
+                default => new Union([new IntegerType, new StringType]),
+            },
+        );
     }
 
     /**
