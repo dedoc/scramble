@@ -27,6 +27,6 @@ class LiteralFloatType extends FloatType implements LiteralType
 
     public function toString(): string
     {
-        return parent::toString()."($this->value)";
+        return parent::toString().'('.(is_finite($this->value) ? json_encode($this->value) : $this->value).')';
     }
 }

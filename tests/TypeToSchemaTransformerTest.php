@@ -223,6 +223,17 @@ it('transforms float literal unions', function ($type, $openApiArrayed) {
     ]), ['type' => ['number', 'null']]],
 ]);
 
+it('keeps float literals that differ after 14 digits apart', function () {
+    $transformer = app()->make(TypeTransformer::class, [
+        'context' => $this->context,
+    ]);
+
+    expect($transformer->transform(new LiteralFloatType(0.1234567890123456))->toArray())
+        ->toBe(['type' => 'number', 'const' => 0.1234567890123456])
+        ->and($transformer->transform(new LiteralFloatType(0.1234567890123457))->toArray())
+        ->toBe(['type' => 'number', 'const' => 0.1234567890123457]);
+});
+
 it('transforms unions containing only type constraints into a type array', function () {
     $transformer = app()->make(TypeTransformer::class, [
         'context' => $this->context,
