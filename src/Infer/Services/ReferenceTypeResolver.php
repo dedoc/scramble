@@ -6,7 +6,6 @@ use Dedoc\Scramble\Infer\AutoResolvingArgumentTypeBag;
 use Dedoc\Scramble\Infer\Context;
 use Dedoc\Scramble\Infer\Contracts\ArgumentTypeBag;
 use Dedoc\Scramble\Infer\Definition\FunctionLikeDefinition;
-use Dedoc\Scramble\Infer\Extensions\Event\AnyMethodCallEvent;
 use Dedoc\Scramble\Infer\Extensions\Event\FunctionCallEvent;
 use Dedoc\Scramble\Infer\Extensions\Event\MethodCallEvent;
 use Dedoc\Scramble\Infer\Extensions\Event\StaticMethodCallEvent;
@@ -48,9 +47,16 @@ use Dedoc\Scramble\Support\Type\VoidType;
 
 class ReferenceTypeResolver
 {
+    private readonly TypeOperations $operations;
+
     public function __construct(
         private Index $index,
-    ) {}
+    ) {
+        $this->operations = new TypeOperations(
+            $this->index,
+            Context::getInstance()->extensionsBroker,
+        );
+    }
 
     public static function getInstance(): static
     {
@@ -237,86 +243,12 @@ class ReferenceTypeResolver
 
     private function resolveMethodCallReferenceType(MethodCallReferenceType $type, CallContext $callContext): Type
     {
-        $calleeType = $this->resolveAndNormalizeCallee($type->callee, $callContext);
-        $arguments = new AutoResolvingArgumentTypeBag($type->arguments, $this, $callContext);
-
-        // return $this->operations->callMethod(
-        //     $calleeType,
-        //     $type->methodName,
-        //     $arguments,
-        //     $callContext,
-        // );
-
-        $calleeAllTypes = $calleeType instanceof Union
-            ? $calleeType->types
-            : [$calleeType];
-
-        return Union::wrap(array_map(function (Type $calleeType) use ($callContext, $type, $arguments) {
-            $calleeType = $this->resolveStaticCalleeForMethodLookup($calleeType, $callContext);
-
-            $classDefinition = $calleeType instanceof ObjectType
-                ? $this->index->getClass($calleeType->name)
-                : null;
-
-            if ($returnType = Context::getInstance()->extensionsBroker->getAnyMethodReturnType(new AnyMethodCallEvent(
-                instance: $calleeType instanceof TemplateType ? ($calleeType->is ?: new MixedType) : $calleeType,
-                name: $type->methodName,
-                arguments: $arguments,
-                index: $this->index,
-                context: $callContext,
-                methodDefiningClassName: $classDefinition
-                    ? $classDefinition->getMethodDefiningClassName($type->methodName, $this->index)
-                    : ($calleeType instanceof ObjectType ? $calleeType->name : null),
-            ))) {
-                return $this->finalizeStatic($returnType, $calleeType);
-            }
-
-            if ($calleeType instanceof MixedType) {
-                return new UnknownType;
-            }
-            if (
-                ! $calleeType instanceof ObjectType
-                && ! $calleeType instanceof UnknownType
-                && ! $calleeType instanceof TemplateType
-            ) {
-                return new NeverType;
-            }
-            if (! $calleeType instanceof ObjectType) {
-                return new UnknownType;
-            }
-
-            if ($returnType = Context::getInstance()->extensionsBroker->getMethodReturnType(new MethodCallEvent(
-                instance: $calleeType,
-                name: $type->methodName,
-                arguments: $arguments,
-                index: $this->index,
-                context: $callContext,
-                methodDefiningClassName: $classDefinition ? $classDefinition->getMethodDefiningClassName($type->methodName, $this->index) : $calleeType->name,
-            ))) {
-                return $this->finalizeStatic($returnType, $calleeType);
-            }
-
-            if (! $classDefinition) {
-                return new UnknownType;
-            }
-
-            if (! $methodDefinition = $classDefinition->getMethodDefinition($type->methodName)) {
-                return new NeverType;
-            }
-
-            $resultingType = $this->getFunctionCallResult($methodDefinition, $arguments, $calleeType);
-
-            if ($calleeType instanceof SelfType) {
-                return $resultingType;
-            }
-
-            // @todo resolve template type?
-            $resultingType = $resultingType instanceof TemplateType
-                ? ($resultingType->is ?: new UnknownType)
-                : $resultingType;
-
-            return $this->finalizeStatic($resultingType, $calleeType);
-        }, $calleeAllTypes));
+        return $this->operations->callMethod(
+            $this->resolveCallee($type->callee, $callContext),
+            $type->methodName,
+            new AutoResolvingArgumentTypeBag($type->arguments, $this, $callContext),
+            $callContext,
+        );
     }
 
     private function resolveStaticMethodCallReferenceType(StaticMethodCallReferenceType $type, CallContext $callContext): Type
@@ -835,12 +767,17 @@ class ReferenceTypeResolver
      */
     private function resolveAndNormalizeCallee(Type $callee, CallContext $callContext): Type
     {
+        return $this->normalizeResolvedCallee($this->resolveCallee($callee, $callContext));
+    }
+
+    private function resolveCallee(Type $callee, CallContext $callContext): Type
+    {
         if ($callee instanceof PropertyFetchReferenceType && $callee->resolveLate) {
             $callee = clone $callee;
             $callee->resolveLate = false;
         }
 
-        return $this->normalizeResolvedCallee($this->resolveInContext($callee, $callContext));
+        return $this->resolveInContext($callee, $callContext);
     }
 
     private function normalizeResolvedCallee(Type $resolved): Type

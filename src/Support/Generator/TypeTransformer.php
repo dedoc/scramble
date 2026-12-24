@@ -30,6 +30,7 @@ use Dedoc\Scramble\Support\Type\ObjectType as InferObjectType;
 use Dedoc\Scramble\Support\Type\TemplateType;
 use Dedoc\Scramble\Support\Type\Type;
 use Dedoc\Scramble\Support\Type\TypeHelper;
+use Dedoc\Scramble\Support\Type\TypeWalker;
 use Dedoc\Scramble\Support\Type\Union;
 use Dedoc\Scramble\Support\Type\UnknownType as InferUnknownType;
 use Dedoc\Scramble\Support\Utils;
@@ -110,15 +111,20 @@ class TypeTransformer
 
     public function transform(Type $type): OpenApiType
     {
-        if ($type instanceof TemplateType && $type->is) {
-            $type = $type->is;
-        }
+        $type = $this->unwrapTemplates($type);
 
         $openApiType = $this->shouldCache($type)
             ? $this->transformCached($type)
             : $this->transformUncached($type);
 
         return $this->applyTypeAttributes($openApiType, $type);
+    }
+
+    private function unwrapTemplates(Type $type): Type
+    {
+        return (new TypeWalker)->map($type, fn (Type $t) => $t instanceof TemplateType
+            ? $this->unwrapTemplates($t->is ? clone $t->is : new InferUnknownType)
+            : $t);
     }
 
     private function getCacheKey(Type $type): string
@@ -453,6 +459,8 @@ class TypeTransformer
 
     public function toResponse(Type $type): Response|Reference|null
     {
+        $type = $this->unwrapTemplates($type);
+
         // In case of union type being returned and all of its types resulting in the same response, we want to make
         // sure to take only unique types to avoid having the same types in the response.
         if ($type instanceof Union) {

@@ -1,5 +1,6 @@
 <?php
 
+use Dedoc\Scramble\Extensions\TypeToSchemaExtension;
 use Dedoc\Scramble\GeneratorConfig;
 use Dedoc\Scramble\Infer;
 use Dedoc\Scramble\OpenApiContext;
@@ -14,6 +15,7 @@ use Dedoc\Scramble\Support\Type\ArrayItemType_;
 use Dedoc\Scramble\Support\Type\ArrayType;
 use Dedoc\Scramble\Support\Type\BooleanType;
 use Dedoc\Scramble\Support\Type\FloatType;
+use Dedoc\Scramble\Support\Type\Generic;
 use Dedoc\Scramble\Support\Type\IntegerType;
 use Dedoc\Scramble\Support\Type\KeyedArrayType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralFloatType;
@@ -22,6 +24,7 @@ use Dedoc\Scramble\Support\Type\MixedType;
 use Dedoc\Scramble\Support\Type\NullType;
 use Dedoc\Scramble\Support\Type\ObjectType;
 use Dedoc\Scramble\Support\Type\StringType;
+use Dedoc\Scramble\Support\Type\TemplateType;
 use Dedoc\Scramble\Support\Type\Union;
 use Dedoc\Scramble\Support\TypeToSchemaExtensions\AnonymousResourceCollectionTypeToSchema;
 use Dedoc\Scramble\Support\TypeToSchemaExtensions\CarbonInterfaceToSchema;
@@ -35,6 +38,30 @@ use Illuminate\Http\Resources\Json\JsonResource;
 beforeEach(function () {
     $this->context = new OpenApiContext(new OpenApi('3.1.0'), new GeneratorConfig);
 });
+
+it('unwraps nested templates before schema extensions inspect a generic', function () {
+    $template = new TemplateType('TValue', new StringType);
+    $type = new Generic('Wrapper', [$template]);
+    $transformer = new TypeTransformer(app(Infer::class), $this->context, [UnwrappedTemplateSchemaExtension::class]);
+
+    expect($transformer->transform($type)->toArray())->toBe(['type' => 'string'])
+        ->and($type->templateTypes[0])->toBe($template);
+});
+
+class UnwrappedTemplateSchemaExtension extends TypeToSchemaExtension
+{
+    public function shouldHandle(\Dedoc\Scramble\Support\Type\Type $type): bool
+    {
+        return $type instanceof Generic
+            && $type->name === 'Wrapper'
+            && $type->templateTypes[0] instanceof StringType;
+    }
+
+    public function toSchema(\Dedoc\Scramble\Support\Type\Type $type): OpenApiStringType
+    {
+        return new OpenApiStringType;
+    }
+}
 
 it('transforms unsealed object types', function (KeyedArrayType $type, array $expected) {
     $transformer = app(TypeTransformer::class, ['context' => $this->context]);

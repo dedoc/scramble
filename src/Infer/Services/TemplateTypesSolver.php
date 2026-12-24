@@ -12,6 +12,7 @@ use Dedoc\Scramble\Support\Type\Generic;
 use Dedoc\Scramble\Support\Type\MissingType;
 use Dedoc\Scramble\Support\Type\ObjectType;
 use Dedoc\Scramble\Support\Type\RecursiveTemplateSolver;
+use Dedoc\Scramble\Support\Type\SelfType;
 use Dedoc\Scramble\Support\Type\TemplateType;
 use Dedoc\Scramble\Support\Type\Type;
 use Dedoc\Scramble\Support\Type\TypeWalker;
@@ -24,7 +25,13 @@ class TemplateTypesSolver
     public function getClassContextTemplates(ObjectType $type, ClassDefinition $classDefinition): array
     {
         if (! $type instanceof Generic) {
-            return [];
+            if ($type instanceof SelfType) {
+                return [];
+            }
+
+            return collect($classDefinition->templateTypes)->mapWithKeys(fn ($t, $index) => [
+                $t->name => $t->is ?? new UnknownType,
+            ])->all();
         }
 
         return collect($classDefinition->templateTypes)->mapWithKeys(fn ($t, $index) => [

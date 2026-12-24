@@ -1,0 +1,282 @@
+<?php
+
+namespace Dedoc\Scramble\Infer\Services;
+
+use Dedoc\Scramble\Infer\Contracts\ArgumentTypeBag;
+use Dedoc\Scramble\Infer\Definition\FunctionLikeDefinition;
+use Dedoc\Scramble\Infer\Extensions\Event\AnyMethodCallEvent;
+use Dedoc\Scramble\Infer\Extensions\Event\MethodCallEvent;
+use Dedoc\Scramble\Infer\Extensions\ExtensionsBroker;
+use Dedoc\Scramble\Infer\Scope\Index;
+use Dedoc\Scramble\Support\Type\Generic;
+use Dedoc\Scramble\Support\Type\MixedType;
+use Dedoc\Scramble\Support\Type\NeverType;
+use Dedoc\Scramble\Support\Type\ObjectType;
+use Dedoc\Scramble\Support\Type\SelfType;
+use Dedoc\Scramble\Support\Type\TemplatePlaceholderType;
+use Dedoc\Scramble\Support\Type\TemplateType;
+use Dedoc\Scramble\Support\Type\Type;
+use Dedoc\Scramble\Support\Type\TypeWalker;
+use Dedoc\Scramble\Support\Type\Union;
+use Dedoc\Scramble\Support\Type\UnknownType;
+
+class TypeOperations
+{
+    public function __construct(
+        private Index $index,
+        private ExtensionsBroker $extensionsBroker,
+    ) {}
+
+    public function callMethod(
+        Type $receiver,
+        string $methodName,
+        ArgumentTypeBag $arguments,
+        CallContext $callContext = new CallContext,
+    ): Type {
+        return $this->distribute($receiver, function (Type $receiver) use ($callContext, $methodName, $arguments) {
+            $receiver = $this->resolveStaticCalleeForMethodLookup($receiver, $callContext);
+
+            $classDefinition = $receiver instanceof ObjectType
+                ? $this->index->getClass($receiver->name)
+                : null;
+
+            if ($returnType = $this->extensionsBroker->getAnyMethodReturnType(new AnyMethodCallEvent(
+                instance: $receiver instanceof TemplateType ? ($receiver->is ?: new MixedType) : $receiver,
+                name: $methodName,
+                arguments: $arguments,
+                index: $this->index,
+                context: $callContext,
+                methodDefiningClassName: $classDefinition
+                    ? $classDefinition->getMethodDefiningClassName($methodName, $this->index)
+                    : ($receiver instanceof ObjectType ? $receiver->name : null),
+            ))) {
+                return $this->finalizeStatic($returnType, $receiver);
+            }
+
+            if ($receiver instanceof MixedType) {
+                return new UnknownType;
+            }
+            if (
+                ! $receiver instanceof ObjectType
+                && ! $receiver instanceof UnknownType
+                && ! $receiver instanceof TemplateType
+            ) {
+                return new NeverType;
+            }
+            if (! $receiver instanceof ObjectType) {
+                return new UnknownType;
+            }
+
+            if ($returnType = $this->extensionsBroker->getMethodReturnType(new MethodCallEvent(
+                instance: $receiver,
+                name: $methodName,
+                arguments: $arguments,
+                index: $this->index,
+                context: $callContext,
+                methodDefiningClassName: $classDefinition ? $classDefinition->getMethodDefiningClassName($methodName, $this->index) : $receiver->name,
+            ))) {
+                return $this->finalizeStatic($returnType, $receiver);
+            }
+
+            if (! $classDefinition) {
+                return new UnknownType;
+            }
+
+            if (! $methodDefinition = $classDefinition->getMethodDefinition($methodName)) {
+                return new NeverType;
+            }
+
+            $resultingType = $this->getFunctionCallResult($methodDefinition, $arguments, $receiver);
+
+            if ($receiver instanceof SelfType) {
+                return $resultingType;
+            }
+
+            return $this->finalizeStatic($resultingType, $receiver);
+        });
+    }
+
+    private function distribute(Type $type, callable $callback): Type
+    {
+        if ($type instanceof TemplateType && $type->is) {
+            $type = $type->is;
+        }
+
+        $types = array_map($callback, $type instanceof Union ? $type->types : [$type]);
+
+        return Union::wrap($types);
+    }
+
+    /**
+     * When a parent method returns `static`, chained calls on that value must still resolve
+     * methods on the current class (late static binding), without widening the return type.
+     */
+    private function resolveStaticCalleeForMethodLookup(Type $calleeType, CallContext $callContext): Type
+    {
+        // A forwarded parent method still dispatches $this on the child.
+        $isThis = $calleeType instanceof SelfType && $calleeType->name === $callContext->definingClassName;
+
+        if (
+            $calleeType instanceof ObjectType
+            && ($calleeType->name === 'static' || $isThis)
+            && $callContext->calledClass
+        ) {
+            return new SelfType($callContext->calledClass->name);
+        }
+
+        return $calleeType;
+    }
+
+    private function finalizeStatic(Type $type, Type $staticType): Type
+    {
+        return (new TypeWalker)->map($type, function (Type $t) use ($staticType) {
+            if ($t instanceof Generic && $staticType instanceof ObjectType && $t->name === 'static') {
+                $t->name = $staticType->name;
+
+                return $t;
+            }
+
+            if ($staticType instanceof Generic && $t instanceof ObjectType && $t->name === 'self') {
+                return clone $staticType;
+            }
+
+            if ($staticType instanceof ObjectType && $t instanceof ObjectType && $t->name === 'self') {
+                $t->name = $staticType->name;
+
+                return $t;
+            }
+
+            return $t instanceof ObjectType && $t->name === 'static' ? $staticType : $t;
+        });
+    }
+
+    private function finalizeSelf(Type $type, Type $concreteSelfType): Type
+    {
+        return (new TypeWalker)->map($type, function (Type $t) use ($concreteSelfType) {
+            return $t instanceof SelfType ? $concreteSelfType : $t;
+        });
+    }
+
+    /**
+     * Replaces `SelfType` to `$calledOnType` only if it is coming from PHPDoc annotation (empty name). For now this
+     * happens only when argument type is augmented by {@see TemplateTypesSolver::addContextTypesToTypelessParametersOfCallableArgument}.
+     */
+    private function finalizeSelfForCallableArguments(Type $type, Type $calledOnType): Type
+    {
+        return (new TypeWalker)->map($type, function (Type $t) use ($calledOnType) {
+            if (! $t instanceof SelfType || $t->name !== '') {
+                return $t;
+            }
+
+            return $calledOnType;
+        });
+    }
+
+    private function applySelfOutType(ObjectType $mutatingType, ?Type $selfOutType, TemplatesMap $inferredTemplates): ObjectType
+    {
+        if (! $selfOutType instanceof Generic) {
+            return $mutatingType;
+        }
+
+        if ($selfOutType->name === 'self') {
+            if (! $mutatingType instanceof Generic) {
+                return $mutatingType;
+            }
+
+            $resultingTemplatesMap = $mutatingType->templateTypes;
+
+            foreach ($selfOutType->templateTypes as $index => $genericSelfOutTypePart) {
+                if ($genericSelfOutTypePart instanceof TemplatePlaceholderType) {
+                    continue;
+                }
+
+                $resultingTemplatesMap[$index] = (new TypeWalker)->map(
+                    $genericSelfOutTypePart,
+                    fn ($t) => $t instanceof TemplateType ? $inferredTemplates->get($t->name, $t) : $t,
+                );
+            }
+
+            return tap(clone $mutatingType, fn (Generic $t) => $t->templateTypes = $resultingTemplatesMap);
+        }
+
+        $mapped = (new TypeWalker)->map(
+            $selfOutType->clone(),
+            fn ($t) => $t instanceof TemplateType ? $inferredTemplates->get($t->name, $t) : $t,
+        );
+
+        $result = $this->finalizeSelf($mapped, $mutatingType);
+
+        return $result instanceof ObjectType ? $result : $mutatingType;
+    }
+
+    private function getFunctionCallResult(
+        FunctionLikeDefinition $callee,
+        ArgumentTypeBag $arguments,
+        /* When this is a handling for method call */
+        ObjectType|SelfType|null $calledOnType = null,
+    ): Type {
+        $classDefinition = $calledOnType instanceof ObjectType ? $this->index->getClass($calledOnType->name) : null;
+
+        $classContextTemplates = $calledOnType && $classDefinition
+            ? (new TemplateTypesSolver)->getClassContextTemplates($calledOnType, $classDefinition)
+            : [];
+
+        $arguments = $arguments
+            ->map(fn ($t, $nameOrPosition) => (new TemplateTypesSolver)->addContextTypesToTypelessParametersOfCallableArgument(
+                $t,
+                $nameOrPosition,
+                $callee,
+                $classContextTemplates,
+            ));
+
+        $returnType = $callee->getReturnType();
+
+        /*
+         * Return type: PhpDoc `self` / `$this` placeholders bind to the method receiver (`$calledOnType`).
+         * Arguments: same for PhpDoc placeholders (`SelfType` with empty name); expression-inferred `$this`
+         * already uses `SelfType` with the lexical class name and must not be overwritten by the receiver.
+         */
+        if ($calledOnType) {
+            $returnType = $this->finalizeSelf($returnType, $calledOnType);
+
+            /*
+             * Native `self` is ObjectType('self'), not SelfType. Bind only the top-level return token
+             * to the receiver so self-out can specialize that Generic. Walking nested `self`/`static`
+             * would rewrite collection templates and late-static returns.
+             */
+            if ($returnType instanceof ObjectType && $returnType->name === 'self') {
+                $returnType = $calledOnType instanceof Generic
+                    ? clone $calledOnType
+                    : $calledOnType;
+            }
+
+            $arguments = $arguments->map(fn ($argType) => $this->finalizeSelfForCallableArguments($argType, $calledOnType));
+        }
+
+        $templatesMap = (new TemplateTypesSolver)
+            ->getFunctionContextTemplates($callee, $arguments)
+            ->prepend($classContextTemplates);
+
+        $returnType = (new TypeWalker)->map(
+            $returnType,
+            fn (Type $t) => $t instanceof TemplateType ? $templatesMap->get($t->name, $t) : $t,
+        );
+
+        // AST self-out named `self` is a no-op unless the return type is a Generic. Building it
+        // analyzes every $this->method() in the callee. Shallow self-outs (load, with, …) are
+        // already stored on the definition and can replace a non-generic return.
+        $selfOutType = $callee->selfOutType ?? null;
+        if (! $selfOutType instanceof Generic && $returnType instanceof Generic) {
+            $selfOutType = $callee->getSelfOutType();
+        }
+
+        if ($returnType instanceof ObjectType && $selfOutType instanceof Generic) {
+            $returnType = $this->applySelfOutType($returnType, $selfOutType, $templatesMap);
+        }
+
+        // void (unresolved) template types that are still present in the type, as this is probably an error
+        // @todo maybe better way to handle? just replacing to unknown (even taking is into account breaks a LOT, these templates will probably make sense later)
+
+        return $returnType;
+    }
+}
