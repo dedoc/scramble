@@ -196,6 +196,44 @@ it('transforms nullable unions', function ($type, $openApiArrayed) {
     ]), ['type' => ['string', 'null'], 'enum' => ['idle', 'charging', 'discharging', null]]],
 ]);
 
+it('transforms float literal unions', function ($type, $openApiArrayed) {
+    $transformer = app()->make(TypeTransformer::class, [
+        'context' => $this->context,
+    ]);
+
+    expect(json_encode($transformer->transform($type)->toArray()))->toBe(json_encode($openApiArrayed));
+})->with([
+    [new Union([
+        new LiteralFloatType(0.5),
+        new LiteralFloatType(1.5),
+    ]), ['type' => 'number', 'enum' => [0.5, 1.5]]],
+    [new Union([
+        new LiteralFloatType(0.5),
+        new LiteralFloatType(1.5),
+        new NullType,
+    ]), ['type' => ['number', 'null'], 'enum' => [0.5, 1.5, null]]],
+    [new Union([
+        new FloatType,
+        new LiteralFloatType(0.5),
+    ]), ['type' => 'number']],
+    [new Union([
+        new FloatType,
+        new LiteralFloatType(0.5),
+        new NullType,
+    ]), ['type' => ['number', 'null']]],
+]);
+
+it('keeps float literals that differ after 14 digits apart', function () {
+    $transformer = app()->make(TypeTransformer::class, [
+        'context' => $this->context,
+    ]);
+
+    expect($transformer->transform(new LiteralFloatType(0.1234567890123456))->toArray())
+        ->toBe(['type' => 'number', 'const' => 0.1234567890123456])
+        ->and($transformer->transform(new LiteralFloatType(0.1234567890123457))->toArray())
+        ->toBe(['type' => 'number', 'const' => 0.1234567890123457]);
+});
+
 it('transforms unions containing only type constraints into a type array', function () {
     $transformer = app()->make(TypeTransformer::class, [
         'context' => $this->context,
