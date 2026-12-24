@@ -3,6 +3,7 @@
 namespace Dedoc\Scramble\PhpDoc;
 
 use Dedoc\Scramble\Infer\Services\FileNameResolver;
+use PHPStan\PhpDocParser\Ast\ConstExpr\ConstFetchNode;
 use PHPStan\PhpDocParser\Ast\Node;
 use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\TypeNode;
@@ -20,6 +21,10 @@ class ResolveFqnPhpDocTypeVisitor extends AbstractPhpDocTypeVisitor
     {
         if ($type instanceof IdentifierTypeNode) {
             $type->name = ($this->nameResolver)($type->name);
+        }
+
+        if ($type instanceof ConstFetchNode && $type->className !== '') {
+            $type->className = ($this->nameResolver)($type->className);
         }
     }
 }

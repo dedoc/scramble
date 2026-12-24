@@ -2,6 +2,7 @@
 
 namespace Dedoc\Scramble\Support\Generator;
 
+use BackedEnum;
 use Dedoc\Scramble\Diagnostics\PhpDoc\Pd001RedundantTypeAnnotationDiagnostic;
 use Dedoc\Scramble\Extensions\ExceptionToResponseExtension;
 use Dedoc\Scramble\Extensions\TypeToSchemaExtension;
@@ -23,6 +24,7 @@ use Dedoc\Scramble\Support\Generator\Types\UnknownType;
 use Dedoc\Scramble\Support\Helpers\ExamplesExtractor;
 use Dedoc\Scramble\Support\PhpDoc;
 use Dedoc\Scramble\Support\Type\ArrayItemType_;
+use Dedoc\Scramble\Support\Type\EnumCaseType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralFloatType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralIntegerType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralStringType;
@@ -114,11 +116,29 @@ class TypeTransformer
             $type = $type->is;
         }
 
+        $type = $this->unwrapPhpDocEnumCase($type);
+
         $openApiType = $this->shouldCache($type)
             ? $this->transformCached($type)
             : $this->transformUncached($type);
 
         return $this->applyTypeAttributes($openApiType, $type);
+    }
+
+    /**
+     * An enum case referenced in PHPDoc (`Status::Active`) is documented as its value, not as the entire enum.
+     */
+    private function unwrapPhpDocEnumCase(Type $type): Type
+    {
+        if (! $type instanceof EnumCaseType || $type->getAttribute('source') !== 'phpDoc') {
+            return $type;
+        }
+
+        $case = constant($type->toString());
+
+        return $case instanceof BackedEnum
+            ? TypeHelper::createTypeFromValue($case->value)->mergeAttributes($type->attributes())
+            : $type;
     }
 
     private function getCacheKey(Type $type): string
@@ -310,6 +330,7 @@ class TypeTransformer
                 }
             } else {
                 [$literals, $otherTypes] = collect($type->types)
+                    ->map($this->unwrapPhpDocEnumCase(...))
                     ->partition(fn ($t) => $t instanceof LiteralStringType || $t instanceof LiteralIntegerType)
                     ->all();
 

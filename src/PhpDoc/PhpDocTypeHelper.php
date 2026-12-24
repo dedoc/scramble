@@ -2,6 +2,8 @@
 
 namespace Dedoc\Scramble\PhpDoc;
 
+use Dedoc\Scramble\Infer\Scope\GlobalScope;
+use Dedoc\Scramble\Infer\Services\ConstFetchTypeGetter;
 use Dedoc\Scramble\Support\Type\ArrayItemType_;
 use Dedoc\Scramble\Support\Type\ArrayType;
 use Dedoc\Scramble\Support\Type\BooleanType;
@@ -25,9 +27,11 @@ use Dedoc\Scramble\Support\Type\Type;
 use Dedoc\Scramble\Support\Type\Union;
 use Dedoc\Scramble\Support\Type\UnknownType;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use PHPStan\PhpDocParser\Ast\ConstExpr\ConstExprFloatNode;
 use PHPStan\PhpDocParser\Ast\ConstExpr\ConstExprIntegerNode;
 use PHPStan\PhpDocParser\Ast\ConstExpr\ConstExprStringNode;
+use PHPStan\PhpDocParser\Ast\ConstExpr\ConstFetchNode;
 use PHPStan\PhpDocParser\Ast\Type\ArrayShapeItemNode;
 use PHPStan\PhpDocParser\Ast\Type\ArrayShapeNode;
 use PHPStan\PhpDocParser\Ast\Type\ArrayTypeNode;
@@ -41,6 +45,7 @@ use PHPStan\PhpDocParser\Ast\Type\NullableTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\ThisTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\TypeNode;
 use PHPStan\PhpDocParser\Ast\Type\UnionTypeNode;
+use ReflectionClass;
 
 class PhpDocTypeHelper
 {
@@ -161,6 +166,10 @@ class PhpDocTypeHelper
             if ($type->constExpr instanceof ConstExprFloatNode) {
                 return new FloatType; // todo: float literal?
             }
+
+            if ($type->constExpr instanceof ConstFetchNode) {
+                return self::handleConstFetch($type->constExpr);
+            }
         }
 
         if ($type instanceof CallableTypeNode) {
@@ -175,6 +184,38 @@ class PhpDocTypeHelper
         }
 
         return new UnknownType('Unknown phpDoc type ['.$type.']');
+    }
+
+    private static function handleConstFetch(ConstFetchNode $node): Type
+    {
+        $types = array_map(function (string $name) use ($node) {
+            $type = (new ConstFetchTypeGetter)(new GlobalScope, $node->className, $name);
+            $type->setAttribute('source', 'phpDoc');
+
+            return $type;
+        }, self::getMatchingConstantNames($node));
+
+        return $types
+            ? Union::wrap($types)
+            : new UnknownType('Unknown phpDoc type ['.$node.']');
+    }
+
+    /**
+     * @return string[]
+     */
+    private static function getMatchingConstantNames(ConstFetchNode $node): array
+    {
+        if (! str_contains($node->name, '*')) {
+            return [$node->name];
+        }
+
+        if (! class_exists($node->className) && ! interface_exists($node->className)) {
+            return [];
+        }
+
+        $names = array_keys((new ReflectionClass($node->className))->getConstants());
+
+        return array_filter($names, fn (string $name) => Str::is($node->name, $name));
     }
 
     /**

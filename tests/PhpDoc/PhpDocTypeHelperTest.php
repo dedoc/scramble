@@ -1,9 +1,15 @@
 <?php
 
 use Composer\InstalledVersions;
+use Dedoc\Scramble\GeneratorConfig;
 use Dedoc\Scramble\Infer\Services\FileNameResolver;
+use Dedoc\Scramble\OpenApiContext;
 use Dedoc\Scramble\PhpDoc\PhpDocTypeHelper;
+use Dedoc\Scramble\Support\Generator\OpenApi;
+use Dedoc\Scramble\Support\Generator\TypeTransformer;
 use Dedoc\Scramble\Support\PhpDoc;
+use Dedoc\Scramble\Support\Type\EnumCaseType;
+use Dedoc\Scramble\Support\Type\UnknownType;
 use Dedoc\Scramble\Tests\Files\Status;
 
 function getPhpTypeFromDoc_Copy(string $phpDoc)
@@ -176,3 +182,77 @@ it('normalizes legacy Collection|T[] phpdoc idiom', function (string $phpDocType
         '\Illuminate\Support\Collection|\Illuminate\Database\Eloquent\Collection|array<\App\Models\Event>',
     ],
 ]);
+
+function getResolvedPhpTypeFromDoc(string $phpDocType)
+{
+    $docNode = PhpDoc::parse("/** @var {$phpDocType} */", FileNameResolver::createForFile(__FILE__));
+
+    return PhpDocTypeHelper::toType($docNode->getVarTagValues()[0]->type);
+}
+
+it('documents constants and enum cases by their values', function (string $phpDocType, array $expectedSchema) {
+    $transformer = app()->make(TypeTransformer::class, [
+        'context' => new OpenApiContext(new OpenApi('3.1.0'), new GeneratorConfig),
+    ]);
+
+    expect($transformer->transform(getResolvedPhpTypeFromDoc($phpDocType))->toArray())->toBe($expectedSchema);
+})->with([
+    'string constant' => ['PhpDocTypeHelperTest_Constants::MODE_A', ['type' => 'string', 'const' => 'a']],
+    'integer constant' => ['PhpDocTypeHelperTest_Constants::LIMIT', ['type' => 'integer', 'const' => 10]],
+    'fully qualified name' => ['\\PhpDocTypeHelperTest_Constants::LIMIT', ['type' => 'integer', 'const' => 10]],
+    'constant holding an enum case' => ['PhpDocTypeHelperTest_Constants::STATUS', ['type' => 'string', 'const' => 'draft']],
+    'prefix wildcard' => ['PhpDocTypeHelperTest_Constants::MODE_*', ['type' => 'string', 'enum' => ['a', 'b']]],
+    'suffix wildcard' => ['PhpDocTypeHelperTest_Constants::*_A', ['type' => 'string', 'const' => 'a']],
+    'imported enum case' => ['Status::DRAFT', ['type' => 'string', 'const' => 'draft']],
+    'all enum cases' => ['Status::*', ['type' => 'string', 'enum' => ['draft', 'published', 'archived']]],
+    'union of enum cases' => ['Status::DRAFT|Status::PUBLISHED', ['type' => 'string', 'enum' => ['draft', 'published']]],
+    'nullable enum case' => ['?Status::DRAFT', ['type' => ['string', 'null'], 'enum' => ['draft', null]]],
+    'nested in array shape' => ['array{status: Status::DRAFT}', [
+        'type' => 'object',
+        'properties' => ['status' => ['type' => 'string', 'const' => 'draft']],
+        'required' => ['status'],
+    ]],
+]);
+
+it('keeps enum case type when it is referenced in php doc', function () {
+    expect(getResolvedPhpTypeFromDoc('Status::DRAFT'))
+        ->toBeInstanceOf(EnumCaseType::class)
+        ->toString()->toBe(Status::class.'::DRAFT');
+});
+
+it('parses constants without a scalar value', function (string $phpDocType, string $expectedTypeString) {
+    expect(getResolvedPhpTypeFromDoc($phpDocType)->toString())->toBe($expectedTypeString);
+})->with([
+    ['PhpDocTypeHelperTest_Constants::OPTIONS', 'array{foo: string(bar)}'],
+    ['PhpDocTypeHelperTest_PureEnum::One', 'PhpDocTypeHelperTest_PureEnum::One'],
+    ['PhpDocTypeHelperTest_Constants::class', 'class-string<PhpDocTypeHelperTest_Constants>'],
+]);
+
+it('falls back to unknown type when constant cannot be resolved', function (string $phpDocType) {
+    expect(getResolvedPhpTypeFromDoc($phpDocType))->toBeInstanceOf(UnknownType::class);
+})->with([
+    'MissingClass::A',
+    'MissingClass::*',
+    'PhpDocTypeHelperTest_Constants::MISSING',
+    'PhpDocTypeHelperTest_Constants::MISSING_*',
+    'self::MODE_A',
+    'static::MODE_*',
+]);
+
+class PhpDocTypeHelperTest_Constants
+{
+    public const MODE_A = 'a';
+
+    public const MODE_B = 'b';
+
+    public const LIMIT = 10;
+
+    public const STATUS = Status::DRAFT;
+
+    public const OPTIONS = ['foo' => 'bar'];
+}
+
+enum PhpDocTypeHelperTest_PureEnum
+{
+    case One;
+}
