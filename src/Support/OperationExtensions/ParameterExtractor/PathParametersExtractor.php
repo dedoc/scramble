@@ -105,7 +105,11 @@ class PathParametersExtractor implements ParameterExtractor
         }
 
         if ($reflectionParam?->hasType()) {
-            $type = TypeHelper::createTypeFromReflectionType($reflectionParam->getType());
+            $reflectionType = TypeHelper::createTypeFromReflectionType($reflectionParam->getType());
+
+            if (! $phpDocParam?->type || ! $reflectionType->accepts($type)) {
+                $type = $reflectionType;
+            }
         }
 
         $simplifiedType = Union::wrap(array_map(
