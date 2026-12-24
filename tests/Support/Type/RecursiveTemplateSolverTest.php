@@ -7,6 +7,7 @@ use Dedoc\Scramble\Support\Type\FunctionType;
 use Dedoc\Scramble\Support\Type\Generic;
 use Dedoc\Scramble\Support\Type\IntegerType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralIntegerType;
+use Dedoc\Scramble\Support\Type\NullType;
 use Dedoc\Scramble\Support\Type\RecursiveTemplateSolver;
 use Dedoc\Scramble\Support\Type\StringType;
 use Dedoc\Scramble\Support\Type\TemplateType;
@@ -90,4 +91,38 @@ it('finds structural matching type with arrays and iterables', function () {
     );
 
     expect($foundType->toString())->toBe('int(42)');
+});
+
+it('excludes null from a nullable template solution', function (array $parameterOrder, array $argumentTypes, string $expectedType) {
+    $t = new TemplateType('T');
+    $parameterTypes = ['T' => $t, 'null' => new NullType];
+    $parameter = new Union(array_map(fn (string $name) => $parameterTypes[$name], $parameterOrder));
+    $argument = new Union($argumentTypes);
+
+    expect($this->solver->solve($parameter, $argument, $t)->toString())->toBe($expectedType)
+        ->and($this->solver->solve(
+            new FunctionType('{}', [], $parameter),
+            new FunctionType('{}', [], $argument),
+            $t,
+        )->toString())->toBe($expectedType)
+        ->and($this->solver->solve(
+            new ArrayType($parameter),
+            new ArrayType($argument),
+            $t,
+        )->toString())->toBe($expectedType);
+})->with([
+    'null last' => [['T', 'null'], [new StringType, new NullType], 'string'],
+    'null first in argument' => [['T', 'null'], [new NullType, new StringType], 'string'],
+    'null first in parameter' => [['null', 'T'], [new StringType, new NullType], 'string'],
+    'several types' => [['T', 'null'], [new IntegerType, new StringType, new NullType], 'int|string'],
+]);
+
+it('does not solve a template when other parameter types cover the argument', function () {
+    $foundType = $this->solver->solve(
+        new Union([$t = new TemplateType('T'), new StringType, new NullType]),
+        new Union([new StringType, new NullType]),
+        $t,
+    );
+
+    expect($foundType)->toBeNull();
 });
