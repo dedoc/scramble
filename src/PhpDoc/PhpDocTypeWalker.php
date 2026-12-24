@@ -10,6 +10,7 @@ use PHPStan\PhpDocParser\Ast\Type\GenericTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\IntersectionTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\NullableTypeNode;
+use PHPStan\PhpDocParser\Ast\Type\ObjectShapeNode;
 use PHPStan\PhpDocParser\Ast\Type\TypeNode;
 use PHPStan\PhpDocParser\Ast\Type\UnionTypeNode;
 
@@ -52,6 +53,14 @@ class PhpDocTypeWalker
             $callVisitors($type, 'enter');
             if ($type->valueType) {
                 static::traverse($type->valueType, $visitors);
+            }
+            $callVisitors($type, 'leave');
+        }
+
+        if ($type instanceof ObjectShapeNode) {
+            $callVisitors($type, 'enter');
+            foreach ($type->items as $item) {
+                static::traverse($item->valueType, $visitors);
             }
             $callVisitors($type, 'leave');
         }
