@@ -19,6 +19,14 @@ class PhpDocSchemaTransformer
 
     public function transform(Schema $type, PhpDocNode $docNode): Schema
     {
+        $ruleDescription = $type->description;
+
+        // Filtered enums inline the class description before the case table.
+        $enumDescription = $type->getAttribute('description');
+        if (is_string($enumDescription) && str_starts_with($ruleDescription, $enumDescription."\n")) {
+            $ruleDescription = substr($ruleDescription, strlen($enumDescription) + 1);
+        }
+
         if (count($varTags = $docNode->getVarTagValues())) {
             $varTag = array_values($varTags)[0];
 
@@ -31,8 +39,14 @@ class PhpDocSchemaTransformer
             ->append(' '.($docNode->getAttribute('description') ?: '')) // @phpstan-ignore binaryOp.invalid
             ->trim();
 
-        if ($description) {
-            $type->setDescription($description);
+        if ($description !== '') {
+            $description = $this->mergeDescriptions(
+                $description,
+                $ruleDescription,
+                isEnumTable: $ruleDescription === $type->getAttribute('casesDescription'),
+            );
+        } else {
+            $description = $type->description !== '' ? $type->description : $ruleDescription;
         }
 
         if ($examples = ExamplesExtractor::make($docNode)->extract(preferString: $type instanceof StringType)) {
@@ -48,11 +62,15 @@ class PhpDocSchemaTransformer
             $type->deprecated(true);
 
             if ($deprecated->description) {
-                $type->setDescription(implode(' ', array_filter([
-                    $type->description,
-                    $deprecated->description,
-                ])));
+                $description = $ruleDescription === ''
+                    ? trim($description.' '.$deprecated->description)
+                    : $this->mergeDescriptions($description, $deprecated->description);
             }
+        }
+
+        // Enum references append their case table when the description is set.
+        if ($description !== $type->description) {
+            $type->setDescription($description);
         }
 
         if ($format = array_values($docNode->getTagsByName('@format'))[0]->value->value ?? null) {
@@ -64,5 +82,49 @@ class PhpDocSchemaTransformer
         }
 
         return $type;
+    }
+
+    private function mergeDescriptions(string $description, string $addition, bool $isEnumTable = false): string
+    {
+        $addition = trim($addition);
+
+        if ($description === '') {
+            return $addition;
+        }
+
+        if ($addition === '' || $this->containsDescription($description, $addition)) {
+            return $description;
+        }
+
+        // Stoplight Elements collapses the table if it starts a separate paragraph.
+        if ($isEnumTable) {
+            return $description."\n".$addition;
+        }
+
+        if (str_contains($description, "\n") || str_contains($addition, "\n")) {
+            return $description."\n\n".$addition;
+        }
+
+        $separator = Str::endsWith($description, ['.', '!', '?', ':', ';']) ? ' ' : '. ';
+
+        return $description.$separator.$addition;
+    }
+
+    private function containsDescription(string $description, string $addition): bool
+    {
+        $offset = 0;
+        while (($start = strpos($description, $addition, $offset)) !== false) {
+            $offset = $start + strlen($addition);
+
+            // A comma or period between digits is part of the number, not a word boundary.
+            $startsInside = preg_match('/(?<=\w)|(?<=\d[.,])\d/Au', $description, offset: $start);
+            $endsInside = preg_match('/\w|(?<=\d)[.,]\d/Au', $description, offset: $offset);
+
+            if (! $startsInside && ! $endsInside) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
