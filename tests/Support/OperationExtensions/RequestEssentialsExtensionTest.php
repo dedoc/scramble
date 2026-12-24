@@ -157,6 +157,50 @@ class EnumParameter_RequestEssentialsExtensionTest_Controller
     public function foo(Status $status) {}
 }
 
+it('uses phpdoc type for path parameter when native type accepts it', function (string $method, array $schema) {
+    $openApiDocument = generateForRoute(function () use ($method) {
+        return RouteFacade::get('api/test/{id}', [PhpDocType_RequestEssentialsExtensionTest_Controller::class, $method]);
+    });
+
+    expect($openApiDocument['paths']['/test/{id}']['get']['parameters'][0]['schema'])->toBe($schema);
+})->with([
+    'positive int' => ['positiveInt', ['type' => 'integer', 'minimum' => 1]],
+    'int range' => ['intRange', ['type' => 'integer', 'minimum' => 1, 'maximum' => 10]],
+    'nullable positive int' => ['nullablePositiveInt', ['type' => ['integer', 'null'], 'minimum' => 1]],
+    'string literals' => ['stringLiterals', ['type' => 'string', 'enum' => ['asc', 'desc']]],
+]);
+
+it('uses native type for path parameter when it does not accept phpdoc type', function (string $method) {
+    $openApiDocument = generateForRoute(function () use ($method) {
+        return RouteFacade::get('api/test/{id}', [PhpDocType_RequestEssentialsExtensionTest_Controller::class, $method]);
+    });
+
+    expect($openApiDocument['paths']['/test/{id}']['get']['parameters'][0]['schema'])->toBe(['type' => 'integer']);
+})->with([
+    'incompatible type' => ['incompatibleType'],
+    'wider type' => ['widerType'],
+]);
+class PhpDocType_RequestEssentialsExtensionTest_Controller
+{
+    /** @param positive-int $id */
+    public function positiveInt(int $id) {}
+
+    /** @param int<1, 10> $id */
+    public function intRange(int $id) {}
+
+    /** @param positive-int|null $id */
+    public function nullablePositiveInt(?int $id) {}
+
+    /** @param 'asc'|'desc' $id */
+    public function stringLiterals(string $id) {}
+
+    /** @param SampleUserModel $id */
+    public function incompatibleType(int $id) {}
+
+    /** @param int|string $id */
+    public function widerType(int $id) {}
+}
+
 it('prefers patch if configured so', function () {
     Scramble::configure()->preferPatchMethod();
 
