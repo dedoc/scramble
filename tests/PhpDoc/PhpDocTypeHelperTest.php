@@ -105,6 +105,19 @@ it('parses integers', function (string $phpDocType, string $expectedTypeString) 
     ['/** @var 0x01|0x02 */', 'int(1)|int(2)'],
 ]);
 
+it('parses float literals', function (string $phpDocType, string $expectedTypeString) {
+    expect(
+        getPhpTypeFromDoc_Copy($phpDocType)->toString()
+    )->toBe($expectedTypeString);
+})->with([
+    ['/** @var 1.5 */', 'float(1.5)'],
+    ['/** @var -1.5 */', 'float(-1.5)'],
+    ['/** @var 0.0 */', 'float(0)'],
+    ['/** @var 15e-1 */', 'float(1.5)'],
+    ['/** @var 1e999 */', 'float'],
+    ['/** @var 0.5|1.5 */', 'float(0.5)|float(1.5)'],
+]);
+
 it('parses integers with digit separators', function () {
     expect(getPhpTypeFromDoc_Copy('/** @var 1_000 */')->toString())->toBe('int(1000)');
 })->skip(

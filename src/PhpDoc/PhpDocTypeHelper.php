@@ -14,6 +14,7 @@ use Dedoc\Scramble\Support\Type\IntegerType;
 use Dedoc\Scramble\Support\Type\IntersectionType;
 use Dedoc\Scramble\Support\Type\KeyedArrayType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralBooleanType;
+use Dedoc\Scramble\Support\Type\Literal\LiteralFloatType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralIntegerType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralStringType;
 use Dedoc\Scramble\Support\Type\MixedType;
@@ -159,7 +160,9 @@ class PhpDocTypeHelper
             }
 
             if ($type->constExpr instanceof ConstExprFloatNode) {
-                return new FloatType; // todo: float literal?
+                $value = (float) $type->constExpr->value;
+
+                return is_finite($value) ? new LiteralFloatType($value) : new FloatType;
             }
         }
 
