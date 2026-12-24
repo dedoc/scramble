@@ -1,10 +1,15 @@
 <?php
 
 use Composer\InstalledVersions;
+use Dedoc\Scramble\GeneratorConfig;
 use Dedoc\Scramble\Infer\Services\FileNameResolver;
+use Dedoc\Scramble\OpenApiContext;
 use Dedoc\Scramble\PhpDoc\PhpDocTypeHelper;
+use Dedoc\Scramble\Support\Generator\OpenApi;
+use Dedoc\Scramble\Support\Generator\TypeTransformer;
 use Dedoc\Scramble\Support\PhpDoc;
 use Dedoc\Scramble\Tests\Files\Status;
+use PHPStan\PhpDocParser\Ast\Type\ArrayShapeUnsealedTypeNode;
 
 function getPhpTypeFromDoc_Copy(string $phpDoc)
 {
@@ -48,6 +53,57 @@ it('parses tuple', function (string $phpDocType, string $expectedTypeString) {
 })->with([
     ['/** @var array{float, float} */', 'list{float, float}'],
 ]);
+
+it('parses unsealed array shapes', function (string $phpDocType, string $expectedTypeString, array $expectedSchema) {
+    $docNode = PhpDoc::parse("/** @var $phpDocType */", FileNameResolver::createForFile(__FILE__));
+    $type = PhpDocTypeHelper::toType($docNode->getVarTagValues()[0]->type);
+
+    $transformer = app()->make(TypeTransformer::class, [
+        'context' => new OpenApiContext(new OpenApi('3.1.0'), new GeneratorConfig),
+    ]);
+
+    expect($type->toString())->toBe($expectedTypeString)
+        ->and(json_encode($transformer->transform($type)->toArray()))->toBe(json_encode($expectedSchema));
+})->with([
+    'key and value types' => [
+        'array{a: int, ...<string, int>}',
+        'array{a: int, ...<string, int>}',
+        ['type' => 'object', 'properties' => ['a' => ['type' => 'integer']], 'required' => ['a'], 'additionalProperties' => ['type' => 'integer']],
+    ],
+    'value type only' => [
+        'array{a: int, ...<int>}',
+        'array{a: int, ...<int|string, int>}',
+        ['type' => 'object', 'properties' => ['a' => ['type' => 'integer']], 'required' => ['a'], 'additionalProperties' => ['type' => 'integer']],
+    ],
+    'no items' => [
+        'array{...<string, int>}',
+        'array<string, int>',
+        ['type' => 'object', 'additionalProperties' => ['type' => 'integer']],
+    ],
+    'list' => [
+        'list{int, ...<string>}',
+        'list{int, ...<int, string>}',
+        ['type' => 'array', 'items' => ['type' => 'string'], 'prefixItems' => [['type' => 'integer']], 'minItems' => 1],
+    ],
+])->skip(
+    fn () => ! class_exists(ArrayShapeUnsealedTypeNode::class),
+    'this phpdoc-parser version does not read unsealed array types',
+);
+
+it('parses unsealed array shapes without extra types', function () {
+    expect(getPhpTypeFromDoc_Copy('/** @var array{a: int, ...} */')->toString())
+        ->toBe('array{a: int, ...<int|string, mixed>}');
+});
+
+it('resolves class names in unsealed array shapes', function () {
+    $docNode = PhpDoc::parse('/** @var array{a: int, ...<string, Status>} */', FileNameResolver::createForFile(__FILE__));
+
+    expect(PhpDocTypeHelper::toType($docNode->getVarTagValues()[0]->type)->toString())
+        ->toBe('array{a: int, ...<string, '.Status::class.'>}');
+})->skip(
+    fn () => ! class_exists(ArrayShapeUnsealedTypeNode::class),
+    'this phpdoc-parser version does not read unsealed array types',
+);
 
 it('parses class-string', function (string $phpDocType, string $expectedTypeString) {
     expect(
