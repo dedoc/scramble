@@ -3,9 +3,11 @@
 namespace Dedoc\Scramble\PhpDoc;
 
 use PHPStan\PhpDocParser\Ast\ConstExpr\ConstExprNode;
+use PHPStan\PhpDocParser\Ast\ConstExpr\ConstFetchNode;
 use PHPStan\PhpDocParser\Ast\Type\ArrayShapeItemNode;
 use PHPStan\PhpDocParser\Ast\Type\ArrayShapeNode;
 use PHPStan\PhpDocParser\Ast\Type\ArrayTypeNode;
+use PHPStan\PhpDocParser\Ast\Type\ConstTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\GenericTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\IntersectionTypeNode;
@@ -28,6 +30,17 @@ class PhpDocTypeWalker
 
         if ($type instanceof IdentifierTypeNode) {
             $callVisitors($type, 'enter');
+            $callVisitors($type, 'leave');
+        }
+
+        if ($type instanceof ConstFetchNode) {
+            $callVisitors($type, 'enter');
+            $callVisitors($type, 'leave');
+        }
+
+        if ($type instanceof ConstTypeNode) {
+            $callVisitors($type, 'enter');
+            static::traverse($type->constExpr, $visitors);
             $callVisitors($type, 'leave');
         }
 
