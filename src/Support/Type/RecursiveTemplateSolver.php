@@ -13,6 +13,12 @@ class RecursiveTemplateSolver
         }
 
         if ($parameter instanceof Union) {
+            $argument = $this->withoutConcreteParameterTypes($parameter, $argument, $template);
+
+            if (! $argument) {
+                return null;
+            }
+
             return $this->makeUnion(array_map(
                 fn (Type $pt) => $this->solve($pt, $argument, $template),
                 $this->getStructurallyMatchingTypes($parameter, $argument),
@@ -65,6 +71,29 @@ class RecursiveTemplateSolver
         return $this->makeUnion($solutions);
     }
 
+    private function withoutConcreteParameterTypes(Union $parameter, Type $argument, TemplateType $template): ?Type
+    {
+        if (! $argument instanceof Union) {
+            return $argument;
+        }
+
+        $concreteTypes = array_filter(
+            $parameter->types,
+            fn (Type $pt) => ! (new TypeWalker)->first($pt, fn (Type $t) => $t === $template),
+        );
+
+        $remainingTypes = array_filter(
+            $argument->types,
+            fn (Type $at) => ! collect($concreteTypes)->contains(fn (Type $ct) => $ct->isSame($at)),
+        );
+
+        if (count($remainingTypes) === count($argument->types)) {
+            return $argument;
+        }
+
+        return $remainingTypes ? Union::wrap($remainingTypes) : null;
+    }
+
     private function walk(Type $type, Closure $cb): void
     {
         $typeTraverser = new TypeTraverser([
@@ -72,11 +101,11 @@ class RecursiveTemplateSolver
             {
                 public function __construct(private Closure $cb) {}
 
-                public function enter(Type $type): Type
+                public function enter(Type $type): Type|int
                 {
                     ($this->cb)($type);
 
-                    return $type;
+                    return $type instanceof Union ? self::DONT_TRAVERSE_CHILDREN : $type;
                 }
             },
         ]);
