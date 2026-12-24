@@ -310,11 +310,15 @@ class TypeTransformer
                 }
             } else {
                 [$literals, $otherTypes] = collect($type->types)
-                    ->partition(fn ($t) => $t instanceof LiteralStringType || $t instanceof LiteralIntegerType)
+                    ->partition(fn ($t) => $t instanceof LiteralStringType || $t instanceof LiteralIntegerType || $t instanceof LiteralFloatType)
                     ->all();
 
-                [$stringLiterals, $integerLiterals] = collect($literals)
+                [$stringLiterals, $numberLiterals] = collect($literals)
                     ->partition(fn ($t) => $t instanceof LiteralStringType)
+                    ->all();
+
+                [$integerLiterals, $floatLiterals] = $numberLiterals
+                    ->partition(fn ($t) => $t instanceof LiteralIntegerType)
                     ->all();
 
                 $items = array_map($this->transform(...), $otherTypes->values()->toArray()); // @phpstan-ignore argument.type
@@ -332,9 +336,15 @@ class TypeTransformer
                     );
                 }
 
+                if ($floatLiterals->count() && ! $otherTypes->contains(fn ($t) => $t::class === \Dedoc\Scramble\Support\Type\FloatType::class)) {
+                    $items[] = $literalSchemas[] = (new NumberType)->enum(
+                        $floatLiterals->map->value->unique()->values()->toArray() // @phpstan-ignore property.notFound
+                    );
+                }
+
                 // In case $otherTypes consist just of null and there is string or integer literals, make type nullable
                 $otherTypesIsNullable = count($otherTypes) === 1 && collect($otherTypes)->contains(fn ($t) => $t instanceof \Dedoc\Scramble\Support\Type\NullType);
-                if ($otherTypesIsNullable && ($stringLiterals->count() || $integerLiterals->count())) {
+                if ($otherTypesIsNullable && $literalSchemas) {
                     $items = array_map(fn ($s) => $s->nullable(true), $literalSchemas);
                 }
 
