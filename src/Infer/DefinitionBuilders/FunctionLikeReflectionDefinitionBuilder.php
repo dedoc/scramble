@@ -19,6 +19,9 @@ use Dedoc\Scramble\Support\Type\UnknownType;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use PHPStan\PhpDocParser\Ast\PhpDoc\PhpDocNode;
+use PHPStan\PhpDocParser\Ast\Type\ConditionalTypeForParameterNode;
+use PHPStan\PhpDocParser\Ast\Type\ConditionalTypeNode;
+use PHPStan\PhpDocParser\Ast\Type\TypeNode;
 use ReflectionFunction;
 use ReflectionMethod;
 use ReflectionParameter;
@@ -121,7 +124,7 @@ class FunctionLikeReflectionDefinitionBuilder implements FunctionLikeDefinitionB
 
         if ($returnTagValues = array_values($phpDoc->getReturnTagValues())) {
             $definition->type->returnType = $this->handleStatic(
-                PhpDocTypeHelper::toType($returnTagValues[0]->type),
+                $this->getReturnType($returnTagValues[0]->type),
                 $definition->type->templates,
             );
         }
@@ -140,6 +143,20 @@ class FunctionLikeReflectionDefinitionBuilder implements FunctionLikeDefinitionB
                 $definition->selfOutType = $this->handleSelfOutType($selfOutType);
             }
         }
+    }
+
+    /**
+     * Which branch of a conditional type applies depends on the arguments of the call, which are not known here.
+     * A union of both branches is not used, because a call to a method that neither branch declares, such as
+     * `auth()->attempt()`, would then be documented as returning nothing.
+     */
+    private function getReturnType(TypeNode $type): Type
+    {
+        if ($type instanceof ConditionalTypeNode || $type instanceof ConditionalTypeForParameterNode) {
+            return new UnknownType('Conditional phpDoc type ['.$type.']');
+        }
+
+        return PhpDocTypeHelper::toType($type);
     }
 
     /**

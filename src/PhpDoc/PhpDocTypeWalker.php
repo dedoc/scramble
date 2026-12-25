@@ -6,6 +6,8 @@ use PHPStan\PhpDocParser\Ast\ConstExpr\ConstExprNode;
 use PHPStan\PhpDocParser\Ast\Type\ArrayShapeItemNode;
 use PHPStan\PhpDocParser\Ast\Type\ArrayShapeNode;
 use PHPStan\PhpDocParser\Ast\Type\ArrayTypeNode;
+use PHPStan\PhpDocParser\Ast\Type\ConditionalTypeForParameterNode;
+use PHPStan\PhpDocParser\Ast\Type\ConditionalTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\GenericTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\IntersectionTypeNode;
@@ -81,6 +83,17 @@ class PhpDocTypeWalker
             foreach ($type->types as $itemType) {
                 static::traverse($itemType, $visitors);
             }
+            $callVisitors($type, 'leave');
+        }
+
+        if ($type instanceof ConditionalTypeNode || $type instanceof ConditionalTypeForParameterNode) {
+            $callVisitors($type, 'enter');
+            if ($type instanceof ConditionalTypeNode) {
+                static::traverse($type->subjectType, $visitors);
+            }
+            static::traverse($type->targetType, $visitors);
+            static::traverse($type->if, $visitors);
+            static::traverse($type->else, $visitors);
             $callVisitors($type, 'leave');
         }
     }
