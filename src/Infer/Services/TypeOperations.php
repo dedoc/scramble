@@ -6,13 +6,16 @@ use Dedoc\Scramble\Infer\Contracts\ArgumentTypeBag;
 use Dedoc\Scramble\Infer\Definition\FunctionLikeDefinition;
 use Dedoc\Scramble\Infer\Extensions\Event\AnyMethodCallEvent;
 use Dedoc\Scramble\Infer\Extensions\Event\MethodCallEvent;
+use Dedoc\Scramble\Infer\Extensions\Event\StaticMethodCallEvent;
 use Dedoc\Scramble\Infer\Extensions\ExtensionsBroker;
 use Dedoc\Scramble\Infer\Scope\Index;
 use Dedoc\Scramble\Infer\UnresolvableArgumentTypeBag;
 use Dedoc\Scramble\Support\Type\Generic;
+use Dedoc\Scramble\Support\Type\Literal\LiteralStringType;
 use Dedoc\Scramble\Support\Type\MixedType;
 use Dedoc\Scramble\Support\Type\NeverType;
 use Dedoc\Scramble\Support\Type\ObjectType;
+use Dedoc\Scramble\Support\Type\Reference\StaticReference;
 use Dedoc\Scramble\Support\Type\SelfType;
 use Dedoc\Scramble\Support\Type\TemplatePlaceholderType;
 use Dedoc\Scramble\Support\Type\TemplateType;
@@ -51,7 +54,7 @@ class TypeOperations
             if (! $receiver instanceof ObjectType) {
                 return match (true) {
                     $receiver instanceof MixedType,
-                        $receiver instanceof UnknownType => new UnknownType,
+                    $receiver instanceof UnknownType => new UnknownType,
                     default => new NeverType,
                 };
             }
@@ -83,6 +86,90 @@ class TypeOperations
         });
     }
 
+    public function callStaticMethod(
+        Type|string $className,
+        string $methodName,
+        ArgumentTypeBag|array $arguments = [],
+        CallContext $callContext = new CallContext,
+    ): Type {
+        $arguments = $this->normalizeArguments($arguments);
+
+        $isForwardingCall = in_array($className, StaticReference::KEYWORDS, true);
+        $thisAvailable = ! $callContext->isStatic && $callContext->calledClass !== null;
+
+        if (! $className = $this->resolveClassNameOperand($className, $callContext)) {
+            return new UnknownType;
+        }
+
+        $definingClass = $this->index->getClass($className);
+        $calledClass = $isForwardingCall
+            ? ($callContext->calledClass ?? $definingClass)
+            : $definingClass;
+
+        // TODO: This may trigger AST analysis, and that MAY not be needed if extension will decide and return a result
+        $targetMethod = $definingClass
+            ?->getUnboundMethodDefinition($methodName)
+            ?->calledOn($calledClass);
+
+        $isMethodCall = $isForwardingCall
+            && $thisAvailable
+            && ! ($targetMethod?->isStatic ?? false);
+
+        $extensionReturnType = $isMethodCall
+            ? $this->extensionsBroker->getMethodReturnType(new MethodCallEvent(
+                instance: new SelfType($callContext->calledClass->name),
+                name: $methodName,
+                arguments: $arguments,
+                index: $this->index,
+                context: $callContext,
+                methodDefiningClassName: $targetMethod?->definingClassName ?? $className,
+            ))
+            : $this->extensionsBroker->getStaticMethodReturnType($this->staticMethodCallEvent(
+                callee: $className,
+                name: $methodName,
+                arguments: $arguments,
+                callContext: $callContext,
+            ));
+
+        if ($extensionReturnType) {
+            return $extensionReturnType;
+        }
+
+        if (! $definingClass) {
+            return new UnknownType;
+        }
+
+        if (! $targetMethod) {
+            return new NeverType;
+        }
+
+        return $this->finalizeStatic(
+            $this->getFunctionCallResult($targetMethod, $arguments),
+            new ObjectType($calledClass->name),
+        );
+    }
+
+    private function resolveClassNameOperand(Type|string $className, CallContext $callContext): ?string
+    {
+        if ($className instanceof Type) {
+            return $className instanceof LiteralStringType ? $className->value : null;
+        }
+
+        return $this->resolveContextClassName($className, $callContext);
+    }
+
+    private function resolveContextClassName(string $className, CallContext $callContext): ?string
+    {
+        return match ($className) {
+            StaticReference::SELF => $callContext->definingClassName,
+            StaticReference::STATIC => $callContext->calledClass?->name,
+            StaticReference::PARENT => $callContext->definingClassName
+                ? $this->index->getClass($callContext->definingClassName)?->parentFqn
+                : null,
+            default => $className,
+        };
+    }
+
     private function anyMethodCallEvent(Type $receiver, string $name, ArgumentTypeBag $arguments, CallContext $callContext): AnyMethodCallEvent
     {
         $classDefinition = $receiver instanceof ObjectType ? $this->index->getClass($receiver->name) : null;
@@ -110,6 +197,17 @@ class TypeOperations
             index: $this->index,
             context: $callContext,
             methodDefiningClassName: $classDefinition ? $classDefinition->getMethodDefiningClassName($name, $this->index) : $receiver->name,
+        );
+    }
+
+    private function staticMethodCallEvent(string $callee, string $name, ArgumentTypeBag $arguments, CallContext $callContext): StaticMethodCallEvent
+    {
+        return new StaticMethodCallEvent(
+            callee: $callee,
+            name: $name,
+            arguments: $arguments,
+            index: $this->index,
+            context: $callContext,
         );
     }
 

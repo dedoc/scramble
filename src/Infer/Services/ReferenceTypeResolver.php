@@ -8,7 +8,6 @@ use Dedoc\Scramble\Infer\Contracts\ArgumentTypeBag;
 use Dedoc\Scramble\Infer\Definition\FunctionLikeDefinition;
 use Dedoc\Scramble\Infer\Extensions\Event\FunctionCallEvent;
 use Dedoc\Scramble\Infer\Extensions\Event\MethodCallEvent;
-use Dedoc\Scramble\Infer\Extensions\Event\StaticMethodCallEvent;
 use Dedoc\Scramble\Infer\Scope\Index;
 use Dedoc\Scramble\Infer\Scope\Scope;
 use Dedoc\Scramble\Support\Type\BooleanType;
@@ -253,66 +252,15 @@ class ReferenceTypeResolver
 
     private function resolveStaticMethodCallReferenceType(StaticMethodCallReferenceType $type, CallContext $callContext): Type
     {
-        if (! $contextualClassName = $this->resolveClassNameOperand($type->callee, $callContext)) {
-            return new UnknownType;
-        }
+        $callee = $type->callee instanceof Type
+            ? $this->resolveInContext($type->callee, $callContext)
+            : $type->callee;
 
-        $arguments = new AutoResolvingArgumentTypeBag($type->arguments, $this, $callContext);
-
-        $isForwardingCall = in_array($type->callee, StaticReference::KEYWORDS, true);
-        $isStaticCall = ! $isForwardingCall || $callContext->isStatic;
-
-        // Assuming callee here can be only string of known name. Reality is more complex than
-        // that, but it is fine for now.
-
-        // Attempting extensions broker before potentially giving up on type inference
-        if ($isStaticCall && $returnType = Context::getInstance()->extensionsBroker->getStaticMethodReturnType(new StaticMethodCallEvent(
-            callee: $contextualClassName,
-            name: $type->methodName,
-            arguments: $arguments,
-            index: $this->index,
-            context: $callContext,
-        ))) {
-            return $returnType;
-        }
-
-        // Attempting extensions broker before potentially giving up on type inference
-        if (! $isStaticCall && $callContext->calledClass) {
-            $definingMethodName = ($definingClass = $this->index->getClass($contextualClassName))
-                ? $definingClass->getMethodDefiningClassName($type->methodName, $this->index)
-                : $contextualClassName;
-
-            $returnType = Context::getInstance()->extensionsBroker->getMethodReturnType(new MethodCallEvent(
-                instance: new SelfType($callContext->calledClass->name),
-                name: $type->methodName,
-                arguments: $arguments,
-                index: $this->index,
-                context: $callContext,
-                methodDefiningClassName: $definingMethodName,
-            ));
-
-            if ($returnType) {
-                return $returnType;
-            }
-        }
-
-        if (! $lookupClass = $this->index->getClass($contextualClassName)) {
-            return new UnknownType;
-        }
-
-        $calledClass = $isForwardingCall ? ($callContext->calledClass ?? $lookupClass) : $lookupClass;
-
-        $method = $lookupClass
-            ->getUnboundMethodDefinition($type->methodName)
-            ?->calledOn($calledClass);
-
-        if (! $method) {
-            return new NeverType;
-        }
-
-        return $this->finalizeStatic(
-            $this->getFunctionCallResult($method, $arguments),
-            new ObjectType($calledClass->name),
+        return $this->operations->callStaticMethod(
+            $callee,
+            $type->methodName,
+            new AutoResolvingArgumentTypeBag($type->arguments, $this, $callContext),
+            $callContext,
         );
     }
 

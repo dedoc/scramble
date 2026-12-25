@@ -90,6 +90,7 @@ class FunctionLikeReflectionDefinitionBuilder implements FunctionLikeDefinitionB
             $type,
             argumentsDefaults: $argumentDefaults,
             definingClassName: $declaringClass,
+            isStatic: $this->reflection instanceof ReflectionMethod && $this->reflection->isStatic(),
         );
     }
 

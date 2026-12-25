@@ -17,6 +17,7 @@ class CallContext
     public function __construct(
         public ?ClassDefinition $calledClass = null,
         public ?string $definingClassName = null,
+        // TODO: Static call dispatch should check the target method's isStatic; this flag describes the enclosing method.
         public bool $isStatic = false,
     ) {}
 
