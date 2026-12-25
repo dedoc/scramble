@@ -5,6 +5,7 @@ use Dedoc\Scramble\Infer\Services\FileNameResolver;
 use Dedoc\Scramble\PhpDoc\PhpDocTypeHelper;
 use Dedoc\Scramble\Support\PhpDoc;
 use Dedoc\Scramble\Tests\Files\Status;
+use PHPStan\PhpDocParser\Ast\Type\ConditionalTypeNode;
 
 function getPhpTypeFromDoc_Copy(string $phpDoc)
 {
@@ -138,6 +139,29 @@ it('parses unions', function (string $phpDocType, string $expectedTypeString) {
 })->with([
     ["/** @var 'idle'|'charging'|'discharging'|null */", 'string(idle)|string(charging)|string(discharging)|null'],
 ]);
+
+it('parses conditional types as a union of both branches', function (string $phpDocType, string $expectedTypeString) {
+    expect(
+        getPhpTypeFromDoc_Copy($phpDocType)->toString()
+    )->toBe($expectedTypeString);
+})->with([
+    ['/** @var ($flag is true ? int : string) */', 'int|string'],
+    ['/** @var ($flag is not true ? string : int) */', 'string|int'],
+    ['/** @var (T is int ? int : string) */', 'int|string'],
+    ['/** @var ($flag is true ? int : (T is int ? string : null)) */', 'int|string|null'],
+    ['/** @var ($flag is true ? int : int) */', 'int'],
+])->skip(fn () => ! class_exists(ConditionalTypeNode::class));
+
+it('resolves class names in conditional types', function (string $phpDocType, string $expectedTypeString) {
+    $docNode = PhpDoc::parse($phpDocType, FileNameResolver::createForFile(__FILE__));
+    $varNode = $docNode->getVarTagValues()[0];
+
+    expect(PhpDocTypeHelper::toType($varNode->type)->toString())
+        ->toBe($expectedTypeString);
+})->with([
+    ['/** @var ($flag is true ? Status : null) */', Status::class.'|null'],
+    ['/** @var (T is int ? null : Status) */', 'null|'.Status::class],
+])->skip(fn () => ! class_exists(ConditionalTypeNode::class));
 
 it('normalizes legacy Collection|T[] phpdoc idiom', function (string $phpDocType, string $expectedTypeString) {
     expect(
