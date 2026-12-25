@@ -8,6 +8,7 @@ use Dedoc\Scramble\Infer\Extensions\Event\AnyMethodCallEvent;
 use Dedoc\Scramble\Infer\Extensions\Event\MethodCallEvent;
 use Dedoc\Scramble\Infer\Extensions\ExtensionsBroker;
 use Dedoc\Scramble\Infer\Scope\Index;
+use Dedoc\Scramble\Infer\UnresolvableArgumentTypeBag;
 use Dedoc\Scramble\Support\Type\Generic;
 use Dedoc\Scramble\Support\Type\MixedType;
 use Dedoc\Scramble\Support\Type\NeverType;
@@ -30,55 +31,41 @@ class TypeOperations
     public function callMethod(
         Type $receiver,
         string $methodName,
-        ArgumentTypeBag $arguments,
+        ArgumentTypeBag|array $arguments = [],
         CallContext $callContext = new CallContext,
     ): Type {
+        $arguments = $this->normalizeArguments($arguments);
+
         return $this->distribute($receiver, function (Type $receiver) use ($callContext, $methodName, $arguments) {
             $receiver = $this->resolveStaticCalleeForMethodLookup($receiver, $callContext);
 
-            $classDefinition = $receiver instanceof ObjectType
-                ? $this->index->getClass($receiver->name)
-                : null;
-
-            if ($returnType = $this->extensionsBroker->getAnyMethodReturnType(new AnyMethodCallEvent(
-                instance: $receiver instanceof TemplateType ? ($receiver->is ?: new MixedType) : $receiver,
+            if ($returnType = $this->extensionsBroker->getAnyMethodReturnType($this->anyMethodCallEvent(
+                receiver: $receiver,
                 name: $methodName,
                 arguments: $arguments,
-                index: $this->index,
-                context: $callContext,
-                methodDefiningClassName: $classDefinition
-                    ? $classDefinition->getMethodDefiningClassName($methodName, $this->index)
-                    : ($receiver instanceof ObjectType ? $receiver->name : null),
+                callContext: $callContext,
             ))) {
                 return $this->finalizeStatic($returnType, $receiver);
             }
 
-            if ($receiver instanceof MixedType) {
-                return new UnknownType;
-            }
-            if (
-                ! $receiver instanceof ObjectType
-                && ! $receiver instanceof UnknownType
-                && ! $receiver instanceof TemplateType
-            ) {
-                return new NeverType;
-            }
             if (! $receiver instanceof ObjectType) {
-                return new UnknownType;
+                return match (true) {
+                    $receiver instanceof MixedType,
+                        $receiver instanceof UnknownType => new UnknownType,
+                    default => new NeverType,
+                };
             }
 
-            if ($returnType = $this->extensionsBroker->getMethodReturnType(new MethodCallEvent(
-                instance: $receiver,
+            if ($returnType = $this->extensionsBroker->getMethodReturnType($this->methodCallEvent(
+                receiver: $receiver,
                 name: $methodName,
                 arguments: $arguments,
-                index: $this->index,
-                context: $callContext,
-                methodDefiningClassName: $classDefinition ? $classDefinition->getMethodDefiningClassName($methodName, $this->index) : $receiver->name,
+                callContext: $callContext,
             ))) {
                 return $this->finalizeStatic($returnType, $receiver);
             }
 
-            if (! $classDefinition) {
+            if (! $classDefinition = $this->index->getClass($receiver->name)) {
                 return new UnknownType;
             }
 
@@ -96,15 +83,54 @@ class TypeOperations
         });
     }
 
+    private function anyMethodCallEvent(Type $receiver, string $name, ArgumentTypeBag $arguments, CallContext $callContext): AnyMethodCallEvent
+    {
+        $classDefinition = $receiver instanceof ObjectType ? $this->index->getClass($receiver->name) : null;
+
+        return new AnyMethodCallEvent(
+            instance: $receiver instanceof TemplateType ? ($receiver->is ?: new MixedType) : $receiver,
+            name: $name,
+            arguments: $arguments,
+            index: $this->index,
+            context: $callContext,
+            methodDefiningClassName: $classDefinition
+                ? $classDefinition->getMethodDefiningClassName($name, $this->index)
+                : ($receiver instanceof ObjectType ? $receiver->name : null),
+        );
+    }
+
+    private function methodCallEvent(ObjectType $receiver, string $name, ArgumentTypeBag $arguments, CallContext $callContext): MethodCallEvent
+    {
+        $classDefinition = $this->index->getClass($receiver->name);
+
+        return new MethodCallEvent(
+            instance: $receiver,
+            name: $name,
+            arguments: $arguments,
+            index: $this->index,
+            context: $callContext,
+            methodDefiningClassName: $classDefinition ? $classDefinition->getMethodDefiningClassName($name, $this->index) : $receiver->name,
+        );
+    }
+
+    private function normalizeArguments(ArgumentTypeBag|array $arguments): ArgumentTypeBag
+    {
+        return $arguments instanceof ArgumentTypeBag
+            ? $arguments
+            : new UnresolvableArgumentTypeBag($arguments);
+    }
+
     private function distribute(Type $type, callable $callback): Type
     {
-        if ($type instanceof TemplateType && $type->is) {
-            $type = $type->is;
+        if ($type instanceof TemplateType) {
+            return $this->distribute($type->is ?? new MixedType, $callback);
         }
 
-        $types = array_map($callback, $type instanceof Union ? $type->types : [$type]);
+        if ($type instanceof Union) {
+            return Union::wrap(array_map(fn (Type $member) => $this->distribute($member, $callback), $type->types));
+        }
 
-        return Union::wrap($types);
+        return $callback($type);
     }
 
     /**

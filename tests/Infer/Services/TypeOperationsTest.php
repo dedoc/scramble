@@ -1,9 +1,20 @@
 <?php
 
+use Dedoc\Scramble\Infer\Definition\ClassDefinition;
+use Dedoc\Scramble\Infer\Definition\FunctionLikeDefinition;
+use Dedoc\Scramble\Infer\Extensions\ExtensionsBroker;
+use Dedoc\Scramble\Infer\Scope\Index;
 use Dedoc\Scramble\Infer\Services\TemplateTypesSolver;
+use Dedoc\Scramble\Infer\Services\TypeOperations;
+use Dedoc\Scramble\Infer\UnresolvableArgumentTypeBag;
+use Dedoc\Scramble\Support\Type\BooleanType;
+use Dedoc\Scramble\Support\Type\FunctionType;
+use Dedoc\Scramble\Support\Type\IntegerType;
+use Dedoc\Scramble\Support\Type\MixedType;
 use Dedoc\Scramble\Support\Type\ObjectType;
 use Dedoc\Scramble\Support\Type\StringType;
 use Dedoc\Scramble\Support\Type\TemplateType;
+use Dedoc\Scramble\Support\Type\Union;
 
 beforeEach(function () {
     $this->analysis = analyzeFile(<<<'PHP'
@@ -55,6 +66,39 @@ it('uses declared property bounds for class templates on a plain object receiver
     $templates = (new TemplateTypesSolver)->getClassContextTemplates(new ObjectType('Box'), $box);
 
     expect($templates[$propertyTemplate->name] ?? null)->toBeInstanceOf(StringType::class);
+});
+
+it('recursively unwraps template bounds in union receivers before calling methods', function () {
+    $index = new Index;
+    foreach (['FirstReceiver' => new IntegerType, 'SecondReceiver' => new StringType, 'ThirdReceiver' => new BooleanType] as $name => $returnType) {
+        $method = new FunctionLikeDefinition(new FunctionType('value', returnType: $returnType), definingClassName: $name);
+        $method->isFullyAnalyzed = true;
+
+        $index->registerClassDefinition(new ClassDefinition($name, methods: [
+            'value' => $method,
+        ]));
+    }
+    $receiver = new Union([
+        new TemplateType('TOuter', new Union([
+            new ObjectType('FirstReceiver'),
+            new TemplateType('TInner', new ObjectType('SecondReceiver')),
+        ])),
+        new ObjectType('ThirdReceiver'),
+    ]);
+
+    $result = (new TypeOperations($index, new ExtensionsBroker([])))
+        ->callMethod($receiver, 'value', new UnresolvableArgumentTypeBag([]));
+
+    expect($result->toString())->toBe('int|string|boolean');
+});
+
+it('normalizes unbounded templates to mixed before invoking the distribution callback', function () {
+    $operations = new TypeOperations(new Index, new ExtensionsBroker([]));
+    $distribute = new ReflectionMethod(TypeOperations::class, 'distribute');
+
+    $result = $distribute->invoke($operations, new TemplateType('T'), fn ($receiver) => $receiver);
+
+    expect($result)->toBeInstanceOf(MixedType::class);
 });
 
 it('preserves the caller parameter template through a method call', function (string $methodName, bool $bounded) {
