@@ -116,12 +116,11 @@ class TypeOperations
             && ! ($targetMethod?->isStatic ?? false);
 
         $extensionReturnType = $isMethodCall
-            ? $this->extensionsBroker->getMethodReturnType(new MethodCallEvent(
-                instance: new SelfType($callContext->calledClass->name),
+            ? $this->extensionsBroker->getMethodReturnType($this->methodCallEvent(
+                receiver: new SelfType($callContext->calledClass->name),
                 name: $methodName,
                 arguments: $arguments,
-                index: $this->index,
-                context: $callContext,
+                callContext: $callContext,
                 methodDefiningClassName: $targetMethod?->definingClassName ?? $className,
             ))
             : $this->extensionsBroker->getStaticMethodReturnType($this->staticMethodCallEvent(
@@ -186,9 +185,11 @@ class TypeOperations
         );
     }
 
-    private function methodCallEvent(ObjectType $receiver, string $name, ArgumentTypeBag $arguments, CallContext $callContext): MethodCallEvent
+    private function methodCallEvent(ObjectType $receiver, string $name, ArgumentTypeBag $arguments, CallContext $callContext, ?string $methodDefiningClassName = null): MethodCallEvent
     {
-        $classDefinition = $this->index->getClass($receiver->name);
+        $methodDefiningClassName = $methodDefiningClassName
+            ?? $this->index->getClass($receiver->name)?->getMethodDefiningClassName($name, $this->index)
+            ?? $receiver->name;
 
         return new MethodCallEvent(
             instance: $receiver,
@@ -196,7 +197,7 @@ class TypeOperations
             arguments: $arguments,
             index: $this->index,
             context: $callContext,
-            methodDefiningClassName: $classDefinition ? $classDefinition->getMethodDefiningClassName($name, $this->index) : $receiver->name,
+            methodDefiningClassName: $methodDefiningClassName,
         );
     }
 
