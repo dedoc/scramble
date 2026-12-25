@@ -161,29 +161,6 @@ class ReferenceTypeResolver
         return $calleeType;
     }
 
-    private function finalizeStatic(Type $type, Type $staticType): Type
-    {
-        return (new TypeWalker)->map($type, function (Type $t) use ($staticType) {
-            if ($t instanceof Generic && $staticType instanceof ObjectType && $t->name === StaticReference::STATIC) {
-                $t->name = $staticType->name;
-
-                return $t;
-            }
-
-            if ($staticType instanceof Generic && $t instanceof ObjectType && $t->name === StaticReference::SELF) {
-                return clone $staticType;
-            }
-
-            if ($staticType instanceof ObjectType && $t instanceof ObjectType && $t->name === StaticReference::SELF) {
-                $t->name = $staticType->name;
-
-                return $t;
-            }
-
-            return $t instanceof ObjectType && $t->name === StaticReference::STATIC ? $staticType : $t;
-        });
-    }
-
     private function finalizeSelf(Type $type, Type $concreteSelfType): Type
     {
         return (new TypeWalker)->map($type, function (Type $t) use ($concreteSelfType) {
