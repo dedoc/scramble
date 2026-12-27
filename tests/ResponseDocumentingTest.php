@@ -259,3 +259,22 @@ class Foo_BooleanLiteralPropertiesController
         return new NativeBooleanLiteralTypes;
     }
 }
+
+test('preserves boolean discriminators in PHPDoc array shape unions', function () {
+    $document = generateForRoute(fn () => \Illuminate\Support\Facades\Route::get('api/test', Foo_RetryPolicyController::class));
+    $schema = $document['paths']['/test']['get']['responses'][200]['content']['application/json']['schema'];
+
+    expect($schema['anyOf'][0]['properties']['retry'])->toBe(['type' => 'boolean', 'const' => true])
+        ->and($schema['anyOf'][0]['required'])->toBe(['retry', 'max_attempts', 'delay_seconds'])
+        ->and($schema['anyOf'][1]['properties']['retry'])->toBe(['type' => 'boolean', 'const' => false]);
+});
+class Foo_RetryPolicyController
+{
+    /**
+     * @return array{retry: true, max_attempts: int, delay_seconds: int}|array{retry: false}
+     */
+    public function __invoke(): array
+    {
+        return unknown();
+    }
+}
