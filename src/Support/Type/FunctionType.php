@@ -57,6 +57,7 @@ class FunctionType extends AbstractType implements FunctionLikeType
     public function acceptedBy(Type $otherType): bool
     {
         return parent::acceptedBy($otherType)
+            || ($otherType instanceof ObjectType && $otherType->name === 'callable')
             || $otherType->isInstanceOf(Closure::class);
     }
 

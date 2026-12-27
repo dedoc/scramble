@@ -602,46 +602,11 @@ class ReferenceTypeResolver
             );
         }
 
-        $objectType = $this->resolveAndNormalizeCallee($type->object, $callContext);
-        $mayBeUndefinedInCoalesce = TypeHelper::mayBeUndefinedInCoalesce($objectType);
-        $objectAllTypes = $objectType instanceof Union
-            ? $objectType->types
-            : [$objectType];
-
-        $propertyType = Union::wrap(array_map(function (Type $objectType) use ($callContext, $type, &$mayBeUndefinedInCoalesce) {
-            $objectType = $this->resolveStaticCalleeForMethodLookup($objectType, $callContext);
-
-            if ($objectType instanceof MixedType) {
-                return new UnknownType;
-            }
-            if (
-                ! $objectType instanceof ObjectType
-                && ! $objectType instanceof UnknownType
-                && ! $objectType instanceof TemplateType
-            ) {
-                $mayBeUndefinedInCoalesce = true;
-
-                return new NeverType;
-            }
-            if (! $objectType instanceof ObjectType) {
-                return new UnknownType;
-            }
-
-            $propertyType = $objectType->getPropertyType($type->propertyName, $callContext->toScope($this->index)); // @phpstan-ignore method.deprecated
-
-            if ($objectType instanceof SelfType) {
-                return $propertyType;
-            }
-
-            // @todo resolve template type?
-            return $propertyType instanceof TemplateType
-                ? ($propertyType->is ?: new UnknownType)
-                : $propertyType;
-        }, $objectAllTypes));
-
-        return $mayBeUndefinedInCoalesce
-            ? TypeHelper::markMayBeUndefinedInCoalesce($propertyType)
-            : $propertyType;
+        return $this->operations->fetchProperty(
+            $this->resolveAndNormalizeCallee($type->object, $callContext),
+            $type->propertyName,
+            $callContext,
+        );
     }
 
     private function resolvePropertyAssignReferenceType(PropertyAssignReferenceType $type, CallContext $callContext): Type
@@ -791,6 +756,7 @@ class ReferenceTypeResolver
             ));
 
         $returnType = $callee->getReturnType();
+        $isReturningThis = $returnType instanceof SelfType;
 
         /*
          * Return type: PhpDoc `self` / `$this` placeholders bind to the method receiver (`$calledOnType`).
@@ -831,7 +797,7 @@ class ReferenceTypeResolver
             $selfOutType = $callee->getSelfOutType();
         }
 
-        if ($returnType instanceof ObjectType && $selfOutType instanceof Generic) {
+        if ($isReturningThis && $returnType instanceof ObjectType && $selfOutType instanceof Generic) {
             $returnType = $this->applySelfOutType($returnType, $selfOutType, $templatesMap);
         }
 

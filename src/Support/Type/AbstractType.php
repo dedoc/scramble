@@ -78,11 +78,48 @@ abstract class AbstractType implements Type
 
     public function intersect(Type $otherType): Type
     {
-        if ($this->accepts($otherType)) {
+        if ($this instanceof NeverType) {
+            return $this;
+        }
+
+        if ($otherType instanceof NeverType || $this instanceof MixedType) {
             return $otherType;
         }
 
-        if ($otherType->accepts($this)) {
+        if ($otherType instanceof UnknownType || $otherType instanceof MixedType || $this === $otherType) {
+            return $this;
+        }
+
+        if ($this instanceof TemplateType && $this->is && $otherType->accepts($this->is)) {
+            return $this;
+        }
+
+        if ($otherType instanceof TemplateType && $otherType->is && $this->accepts($otherType->is)) {
+            return $otherType;
+        }
+
+        if (! TypeHelper::isResolvable($this) || ! TypeHelper::isResolvable($otherType)) {
+            return new IntersectionType([$this, $otherType]);
+        }
+
+        if ($this instanceof Union) {
+            $types = array_filter(
+                array_map(fn (Type $type) => $type->intersect($otherType), $this->types),
+                fn (Type $type) => ! $type instanceof NeverType,
+            );
+
+            return count($types) ? TypeHelper::mergeTypes(...$types) : new NeverType;
+        }
+
+        if ($otherType instanceof Union) {
+            return $otherType->intersect($this);
+        }
+
+        if ($this->accepts($otherType) || $otherType->acceptedBy($this)) {
+            return $otherType;
+        }
+
+        if ($otherType->accepts($this) || $this->acceptedBy($otherType)) {
             return $this;
         }
 

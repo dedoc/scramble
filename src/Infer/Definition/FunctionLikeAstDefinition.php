@@ -6,9 +6,13 @@ use Dedoc\Scramble\Infer\DefinitionBuilders\SelfOutTypeBuilder;
 use Dedoc\Scramble\Infer\Flow\Nodes;
 use Dedoc\Scramble\Infer\FlowBuilder;
 use Dedoc\Scramble\Infer\Scope\Scope;
+use Dedoc\Scramble\Support\Type\ArrayType;
 use Dedoc\Scramble\Support\Type\Generic;
+use Dedoc\Scramble\Support\Type\KeyedArrayType;
+use Dedoc\Scramble\Support\Type\MixedType;
 use Dedoc\Scramble\Support\Type\ObjectType;
 use Dedoc\Scramble\Support\Type\Reference\StaticReference;
+use Dedoc\Scramble\Support\Type\StringType;
 use Dedoc\Scramble\Support\Type\TemplateType;
 use Dedoc\Scramble\Support\Type\Type;
 use Dedoc\Scramble\Support\Type\UnknownType;
@@ -142,6 +146,14 @@ class FunctionLikeAstDefinition extends FunctionLikeDefinition
 
         if ($inferredType instanceof TemplateType) {
             return true;
+        }
+
+        // Coarse arrays must not erase declared item types or string keys.
+        if ($declarationType instanceof ArrayType
+            && (! $declarationType->value instanceof MixedType || $declarationType->key instanceof StringType)
+            && (($inferredType instanceof ArrayType && $inferredType->value instanceof MixedType)
+                || ($inferredType instanceof KeyedArrayType && $inferredType->isList && ! $inferredType->items && ! $inferredType->unsealed))) {
+            return false;
         }
 
         if ($declarationType->accepts($inferredType)) {

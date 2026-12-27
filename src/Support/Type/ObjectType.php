@@ -133,7 +133,7 @@ class ObjectType extends AbstractType
             return false;
         }
 
-        return is_a($otherType->name, $this->name, true);
+        return $otherType->name === $this->name || is_a($otherType->name, $this->name, true);
     }
 
     public function acceptedBy(Type $otherType): bool

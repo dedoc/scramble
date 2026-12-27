@@ -10,6 +10,7 @@ use Dedoc\Scramble\Support\Type\ArrayType;
 use Dedoc\Scramble\Support\Type\FunctionType;
 use Dedoc\Scramble\Support\Type\Generic;
 use Dedoc\Scramble\Support\Type\MissingType;
+use Dedoc\Scramble\Support\Type\MixedType;
 use Dedoc\Scramble\Support\Type\ObjectType;
 use Dedoc\Scramble\Support\Type\RecursiveTemplateSolver;
 use Dedoc\Scramble\Support\Type\SelfType;
@@ -70,7 +71,7 @@ class TemplateTypesSolver
                 $type = $templatesMap->get($t->name, new MissingType);
 
                 if ($type instanceof MissingType) {
-                    return $t->default ? $type : new UnknownType;
+                    return $t->default ? $type : ($t->is?->clone() ?? new MixedType);
                 }
 
                 return $type;

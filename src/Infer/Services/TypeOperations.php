@@ -20,6 +20,7 @@ use Dedoc\Scramble\Support\Type\SelfType;
 use Dedoc\Scramble\Support\Type\TemplatePlaceholderType;
 use Dedoc\Scramble\Support\Type\TemplateType;
 use Dedoc\Scramble\Support\Type\Type;
+use Dedoc\Scramble\Support\Type\TypeHelper;
 use Dedoc\Scramble\Support\Type\TypeWalker;
 use Dedoc\Scramble\Support\Type\Union;
 use Dedoc\Scramble\Support\Type\UnknownType;
@@ -146,6 +147,52 @@ class TypeOperations
             $this->getFunctionCallResult($targetMethod, $arguments),
             new ObjectType($calledClass->name),
         );
+    }
+
+    public function fetchProperty(
+        Type $receiver,
+        string $propertyName,
+        CallContext $callContext = new CallContext,
+    ): Type {
+        $mayBeUndefinedInCoalesce = TypeHelper::mayBeUndefinedInCoalesce($receiver);
+        $receiverAllTypes = $receiver instanceof Union
+            ? $receiver->types
+            : [$receiver];
+
+        $propertyType = Union::wrap(array_map(function (Type $receiver) use ($callContext, $propertyName, &$mayBeUndefinedInCoalesce) {
+            $receiver = $this->resolveStaticCalleeForMethodLookup($receiver, $callContext);
+
+            if ($receiver instanceof MixedType) {
+                return new UnknownType;
+            }
+            if (
+                ! $receiver instanceof ObjectType
+                && ! $receiver instanceof UnknownType
+                && ! $receiver instanceof TemplateType
+            ) {
+                $mayBeUndefinedInCoalesce = true;
+
+                return new NeverType;
+            }
+            if (! $receiver instanceof ObjectType) {
+                return new UnknownType;
+            }
+
+            return $receiver->getPropertyType($propertyName, $callContext->toScope($this->index)); // @phpstan-ignore method.deprecated
+
+            if ($receiver instanceof SelfType) {
+                return $propertyType;
+            }
+
+            // @todo resolve template type?
+            return $propertyType instanceof TemplateType
+                ? ($propertyType->is ?: new UnknownType)
+                : $propertyType;
+        }, $receiverAllTypes));
+
+        return $mayBeUndefinedInCoalesce
+            ? TypeHelper::markMayBeUndefinedInCoalesce($propertyType)
+            : $propertyType;
     }
 
     private function resolveClassNameOperand(Type|string $className, CallContext $callContext): ?string
@@ -355,6 +402,7 @@ class TypeOperations
             ));
 
         $returnType = $callee->getReturnType();
+        $isReturningThis = $returnType instanceof SelfType;
 
         /*
          * Return type: PhpDoc `self` / `$this` placeholders bind to the method receiver (`$calledOnType`).
@@ -395,7 +443,7 @@ class TypeOperations
             $selfOutType = $callee->getSelfOutType();
         }
 
-        if ($returnType instanceof ObjectType && $selfOutType instanceof Generic) {
+        if ($isReturningThis && $returnType instanceof ObjectType && $selfOutType instanceof Generic) {
             $returnType = $this->applySelfOutType($returnType, $selfOutType, $templatesMap);
         }
 

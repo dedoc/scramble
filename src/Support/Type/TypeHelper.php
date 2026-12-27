@@ -7,6 +7,7 @@ use Dedoc\Scramble\Support\Type\Contracts\LateResolvingType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralBooleanType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralIntegerType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralStringType;
+use Dedoc\Scramble\Support\Type\Reference\AbstractReferenceType;
 use PhpParser\Node;
 use PhpParser\PrettyPrinter\Standard;
 use ReflectionNamedType;
@@ -246,6 +247,20 @@ class TypeHelper
 
         /** @var ArrayItemType_ $itemType */
         foreach ($unpackedItems as $itemType) {
+            // Explicit dynamic keys describe additional entries, not list appends.
+            // Keep unresolved keys intact so template substitution can still make them literal.
+            if (! $itemType->shouldUnpack && $itemType->key === null && $itemType->keyType
+                && static::isResolvable($itemType->keyType)
+                && ! $itemType->keyType instanceof LiteralStringType
+                && ! $itemType->keyType instanceof LiteralIntegerType) {
+                $unsealed = new ArrayType(
+                    value: $unsealed instanceof ArrayType ? static::mergeTypes($unsealed->value, $itemType->value) : $itemType->value,
+                    key: $unsealed instanceof ArrayType ? static::mergeTypes($unsealed->key, $itemType->keyType) : $itemType->keyType,
+                );
+
+                continue;
+            }
+
             $spread = $itemType->value;
             if ($itemType->shouldUnpack && ($spread instanceof ArrayType || $spread instanceof UnknownType)) {
                 $spread = $spread instanceof ArrayType ? $spread : new ArrayType;
@@ -302,7 +317,11 @@ class TypeHelper
             return (clone $unsealed)->mergeAttributes($type->attributes());
         }
 
-        return (new KeyedArrayType($items, unsealed: $unsealed))->mergeAttributes($type->attributes());
+        return (new KeyedArrayType(
+            $items,
+            isList: KeyedArrayType::checkIsList($items) && (! $unsealed instanceof ArrayType || $unsealed->key instanceof IntegerType),
+            unsealed: $unsealed,
+        ))->mergeAttributes($type->attributes());
     }
 
     /**
@@ -429,11 +448,10 @@ class TypeHelper
             return true;
         }
 
-        if ($type instanceof TemplateType) {
-            return false;
-        }
-
-        if ($type instanceof LateResolvingType) {
+        if ($type instanceof TemplateType
+            || $type instanceof AbstractReferenceType
+            || $type instanceof LateResolvingType
+        ) {
             return false;
         }
 

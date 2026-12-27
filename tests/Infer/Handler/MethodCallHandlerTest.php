@@ -134,9 +134,9 @@ class Token_SelfReturningSetterTest {}
 
 class Envelope_SelfReturningSetterTest
 {
-    private string $token;
+    private Token_SelfReturningSetterTest $token;
 
-    public function withToken(string $token): self
+    public function withToken(Token_SelfReturningSetterTest $token): self
     {
         $this->token = $token;
 

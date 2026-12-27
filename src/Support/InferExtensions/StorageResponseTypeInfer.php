@@ -28,6 +28,10 @@ class StorageResponseTypeInfer implements MethodReturnTypeExtension
 
     public function getMethodReturnType(MethodCallEvent $event): ?Type
     {
+        if ($event->name === 'temporaryUrl') {
+            return tap(new StringType, fn (StringType $type) => $type->setAttribute('format', 'uri'));
+        }
+
         $arguments = match ($event->name) {
             'download', 'response' => [
                 $event->getArg('path', 0),

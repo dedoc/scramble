@@ -7,6 +7,7 @@ use Dedoc\Scramble\Support\Type\Generic;
 use Dedoc\Scramble\Support\Type\KeyedArrayType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralBooleanType;
 use Dedoc\Scramble\Support\Type\NullType;
+use Dedoc\Scramble\Support\Type\TemplateType;
 use Dedoc\Scramble\Support\Type\Type;
 use Dedoc\Scramble\Support\Type\TypeWalker;
 use Dedoc\Scramble\Support\Type\Union;
@@ -156,6 +157,10 @@ trait FlattensMergeValues
 
     private function isNullableResourceValue(Type $type): bool
     {
+        if ($type instanceof TemplateType) {
+            return $type->is !== null && $this->isNullableResourceValue($type->is);
+        }
+
         if ($type instanceof NullType) {
             return true;
         }
