@@ -112,13 +112,10 @@ it('preserves the argument template when fetching a generic property', function 
         ->and($result->name)->toBe($argumentTemplate->name);
 });
 
-it('normalizes unbounded templates to mixed before invoking the distribution callback', function () {
+it('normalizes unbounded receiver templates to mixed', function () {
     $operations = new TypeOperations(new Index, new ExtensionsBroker([]));
-    $distribute = new ReflectionMethod(TypeOperations::class, 'distribute');
 
-    $result = $distribute->invoke($operations, new TemplateType('T'), fn ($receiver) => $receiver);
-
-    expect($result)->toBeInstanceOf(MixedType::class);
+    expect($operations->normalizeReceiver(new TemplateType('T')))->toBeInstanceOf(MixedType::class);
 });
 
 it('preserves the caller parameter template through a method call', function (string $methodName, bool $bounded) {
@@ -135,7 +132,7 @@ it('preserves the caller parameter template through a method call', function (st
     'untyped parameter forwarded to another method' => ['unknown', false],
 ]);
 
-// wrap() returns Envelope<array{name: TName}> and stores Bar on $this. Self-out belongs on
+// wrap() returns Envelope<array{name: string}> and stores Bar on $this. Self-out belongs on
 // the receiver, so the envelope payload must stay the array.
 it('does not apply self-out to a generic return that is not the receiver', function () {
     $foo = Foo_SelfOutEnvelopeTypeOperationsTest::class;
@@ -146,7 +143,7 @@ it('does not apply self-out to a generic return that is not the receiver', funct
     $result = (new TypeOperations(app(Index::class), new ExtensionsBroker([])))
         ->callMethod(new ObjectType($foo), 'wrap', new UnresolvableArgumentTypeBag([]));
 
-    expect($result->toString())->toBe($envelope.'<array{name: TName}>');
+    expect($result->toString())->toBe($envelope.'<array{name: string}>');
 });
 
 class Bar_SelfOutEnvelopeTypeOperationsTest

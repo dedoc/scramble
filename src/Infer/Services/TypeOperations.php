@@ -40,6 +40,8 @@ class TypeOperations
     ): Type {
         $arguments = $this->normalizeArguments($arguments);
 
+        $receiver = $this->normalizeReceiver($receiver);
+
         return $this->distribute($receiver, function (Type $receiver) use ($callContext, $methodName, $arguments) {
             $receiver = $this->resolveStaticCalleeForMethodLookup($receiver, $callContext);
 
@@ -154,41 +156,23 @@ class TypeOperations
         string $propertyName,
         CallContext $callContext = new CallContext,
     ): Type {
+        $receiver = $this->normalizeReceiver($receiver);
         $mayBeUndefinedInCoalesce = TypeHelper::mayBeUndefinedInCoalesce($receiver);
-        $receiverAllTypes = $receiver instanceof Union
-            ? $receiver->types
-            : [$receiver];
 
-        $propertyType = Union::wrap(array_map(function (Type $receiver) use ($callContext, $propertyName, &$mayBeUndefinedInCoalesce) {
+        $propertyType = $this->distribute($receiver, function (Type $receiver) use ($callContext, $propertyName, &$mayBeUndefinedInCoalesce) {
             $receiver = $this->resolveStaticCalleeForMethodLookup($receiver, $callContext);
 
-            if ($receiver instanceof MixedType) {
+            if ($receiver instanceof MixedType || $receiver instanceof UnknownType) {
                 return new UnknownType;
             }
-            if (
-                ! $receiver instanceof ObjectType
-                && ! $receiver instanceof UnknownType
-                && ! $receiver instanceof TemplateType
-            ) {
+            if (! $receiver instanceof ObjectType) {
                 $mayBeUndefinedInCoalesce = true;
 
                 return new NeverType;
             }
-            if (! $receiver instanceof ObjectType) {
-                return new UnknownType;
-            }
 
             return $receiver->getPropertyType($propertyName, $callContext->toScope($this->index)); // @phpstan-ignore method.deprecated
-
-            if ($receiver instanceof SelfType) {
-                return $propertyType;
-            }
-
-            // @todo resolve template type?
-            return $propertyType instanceof TemplateType
-                ? ($propertyType->is ?: new UnknownType)
-                : $propertyType;
-        }, $receiverAllTypes));
+        });
 
         return $mayBeUndefinedInCoalesce
             ? TypeHelper::markMayBeUndefinedInCoalesce($propertyType)
@@ -221,7 +205,7 @@ class TypeOperations
         $classDefinition = $receiver instanceof ObjectType ? $this->index->getClass($receiver->name) : null;
 
         return new AnyMethodCallEvent(
-            instance: $receiver instanceof TemplateType ? ($receiver->is ?: new MixedType) : $receiver,
+            instance: $receiver,
             name: $name,
             arguments: $arguments,
             index: $this->index,
@@ -266,17 +250,47 @@ class TypeOperations
             : new UnresolvableArgumentTypeBag($arguments);
     }
 
-    private function distribute(Type $type, callable $callback): Type
+    public function normalizeReceiver(Type $type): Type
     {
         if ($type instanceof TemplateType) {
-            return $this->distribute($type->is ?? new MixedType, $callback);
+            $bound = $this->normalizeReceiver($type->is ?? new MixedType);
+
+            return (clone $bound)->mergeAttributes($type->attributes());
         }
 
         if ($type instanceof Union) {
-            return Union::wrap(array_map(fn (Type $member) => $this->distribute($member, $callback), $type->types));
+            $members = [];
+            foreach ($type->types as $member) {
+                $normalized = $this->normalizeReceiver($member);
+                array_push($members, ...($normalized instanceof Union ? $normalized->types : [$normalized]));
+            }
+
+            // A collapsed union can return an existing member.
+            return (clone Union::wrap($members))->mergeAttributes($type->attributes());
         }
 
-        return $callback($type);
+        // Preserve explicit generic arguments, self, and other specialized object types.
+        if ($type::class !== ObjectType::class) {
+            return $type;
+        }
+
+        $definition = $this->index->getClass($type->name);
+        if (! $definition || ! $definition->templateTypes) {
+            return $type;
+        }
+
+        $templates = (new TemplateTypesSolver)->getClassContextTemplates($type, $definition);
+        $receiver = new Generic($type->name, array_values($templates));
+        $receiver->propertyTypes = $type->propertyTypes;
+
+        return $receiver->mergeAttributes($type->attributes());
+    }
+
+    private function distribute(Type $type, callable $callback): Type
+    {
+        return $type instanceof Union
+            ? Union::wrap(array_map($callback, $type->types))
+            : $callback($type);
     }
 
     /**

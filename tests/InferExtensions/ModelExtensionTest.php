@@ -679,7 +679,7 @@ it('toResource resolves resource type by guessing class name', function () {
 
     ModelExtensionTest_GuessingModel::all()->toResourceCollection();
 
-    expect($type->toString())->toBe(ModelExtensionTest_AttributeResource::class.'<'.ModelExtensionTest_GuessingModel::class.'>');
+    expect($type->toString())->toBe(ModelExtensionTest_AttributeResource::class.'<'.ModelExtensionTest_GuessingModel::class.'<unknown, unknown, array<mixed>>>');
 })->skip(fn () => ! method_exists(Model::class, 'toResource'));
 
 class ModelExtensionTest_GuessingModel extends SampleUserModel
@@ -701,7 +701,7 @@ it('toResource returns instance of explicitly passed resource class', function (
             )
         );
 
-    expect($type->toString())->toBe(ModelExtensionTest_AttributeResource::class.'<'.SampleUserModel::class.'>');
+    expect($type->toString())->toBe(ModelExtensionTest_AttributeResource::class.'<'.SampleUserModel::class.'<unknown, unknown, array<mixed>>>');
 })->skip(fn () => ! method_exists(Model::class, 'toResource'));
 
 class Foo_ModelExtensionTest extends Model

@@ -31,7 +31,7 @@ class TemplateTypesSolver
             }
 
             return collect($classDefinition->templateTypes)->mapWithKeys(fn ($t, $index) => [
-                $t->name => $t->is ?? new UnknownType,
+                $t->name => $t->is ?? new MixedType,
             ])->all();
         }
 
@@ -171,28 +171,19 @@ class TemplateTypesSolver
                 continue;
             }
 
-            /** @var Type|null $inferredTypeForReplacement */
-            $inferredTypeForReplacement = $correspondingParameterType->arguments[$i] ?? null;
-            if (! $inferredTypeForReplacement) {
+            $contextType = $correspondingParameterType->arguments[$i] ?? null;
+            if (! $contextType) {
                 continue;
             }
 
-            // Allow replacing object/array-typed params when the call-site context provides a compatible,
-            // more specific type (e.g. Collection<ConcreteFoo>), instead of always keeping the user's type.
-            $inferredConcreteTypeForReplacement = $inferredTypeForReplacement instanceof TemplateType && array_key_exists($inferredTypeForReplacement->name, $templates)
-                ? $templates[$inferredTypeForReplacement->name]
-                : null;
+            $param = $arg->is ?? $contextType;
 
-            $argShouldBeReplaced = ! $arg->is
-                || $arg->is instanceof ArrayType
-                || $arg->is instanceof ObjectType && (
-                    $inferredConcreteTypeForReplacement?->accepts($arg->is) || $inferredTypeForReplacement->accepts($arg->is)
-                );
+            if ($arg->is instanceof ArrayType || $arg->is instanceof ObjectType) {
+                $resolvedContextType = $this->replaceTemplates($contextType, $templates);
 
-            $param = $argShouldBeReplaced ? $inferredTypeForReplacement : $arg->is;
-
-            if (! $param) { // @phpstan-ignore booleanNot.alwaysFalse
-                continue;
+                if ($arg->is->accepts($resolvedContextType)) {
+                    $param = $contextType;
+                }
             }
 
             $replacedTemplates[$arg->name] = $param;
@@ -204,14 +195,17 @@ class TemplateTypesSolver
             fn (TemplateType $tt) => ! array_key_exists($tt->name, $replacedTemplates),
         );
 
-        $argument = (new TypeWalker)->map(
-            $argument,
-            fn ($t) => $t instanceof TemplateType ? $replacedTemplates[$t->name] ?? $t : $t,
-        );
+        $argument = $this->replaceTemplates($argument, $replacedTemplates);
 
+        return $this->replaceTemplates($argument, $templates);
+    }
+
+    /** @param  array<string, Type>  $templates */
+    private function replaceTemplates(Type $type, array $templates): Type
+    {
         return (new TypeWalker)->map(
-            $argument,
-            fn ($t) => $t instanceof TemplateType ? $templates[$t->name] ?? $t : $t,
+            $type,
+            fn (Type $t) => $t instanceof TemplateType ? ($templates[$t->name] ?? $t) : $t,
         );
     }
 }
