@@ -16,6 +16,7 @@ use Dedoc\Scramble\Support\Type\BooleanType;
 use Dedoc\Scramble\Support\Type\FloatType;
 use Dedoc\Scramble\Support\Type\IntegerType;
 use Dedoc\Scramble\Support\Type\KeyedArrayType;
+use Dedoc\Scramble\Support\Type\Literal\LiteralBooleanType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralFloatType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralStringType;
 use Dedoc\Scramble\Support\Type\MixedType;
@@ -89,6 +90,8 @@ it('transforms simple types', function ($type, $openApiArrayed) {
     [new StringType, ['type' => 'string']],
     [new LiteralStringType('wow'), ['type' => 'string', 'const' => 'wow']],
     [new LiteralFloatType(157.50), ['type' => 'number', 'const' => 157.5]],
+    [new LiteralBooleanType(true), ['type' => 'boolean', 'const' => true]],
+    [new LiteralBooleanType(false), ['type' => 'boolean', 'const' => false]],
     [new BooleanType, ['type' => 'boolean']],
     [new MixedType, (object) []],
     [new ArrayType(value: new StringType), ['type' => 'array', 'items' => ['type' => 'string']]],
