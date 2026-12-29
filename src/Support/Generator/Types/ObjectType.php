@@ -6,7 +6,7 @@ use Dedoc\Scramble\Support\Generator\Contracts\OpenApiSerializable;
 
 class ObjectType extends Type
 {
-    /** @var array<string, Type|null> */
+    /** @var array<array-key, Type|null> PHP casts numeric names to integers. */
     public array $properties = [];
 
     /** @var string[] */
@@ -97,7 +97,8 @@ class ObjectType extends Type
             foreach ($this->properties as $name => $property) {
                 $properties[$name] = $property ? $serializeItem($property) : ['type' => 'string'];
             }
-            $result['properties'] = $properties;
+            // Sequential numeric names (`0`, `1`, ...) make a PHP list, which JSON encodes as an array instead of an object.
+            $result['properties'] = array_is_list($properties) ? (object) $properties : $properties;
         }
 
         if (count($this->required)) {
