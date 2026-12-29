@@ -273,8 +273,12 @@ class PhpDocTypeHelper
             return new LiteralBooleanType(false);
         }
         if ($type->name === 'scalar') {
-            // @todo: Scalar variables are those containing an int, float, string or bool.
-            return new StringType;
+            return new Union([
+                new StringType,
+                new IntegerType,
+                new FloatType,
+                new BooleanType,
+            ]);
         }
         if ($type->name === 'array') {
             return new ArrayType;

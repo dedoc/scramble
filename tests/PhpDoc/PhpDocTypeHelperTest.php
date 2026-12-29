@@ -1,8 +1,12 @@
 <?php
 
 use Composer\InstalledVersions;
+use Dedoc\Scramble\GeneratorConfig;
 use Dedoc\Scramble\Infer\Services\FileNameResolver;
+use Dedoc\Scramble\OpenApiContext;
 use Dedoc\Scramble\PhpDoc\PhpDocTypeHelper;
+use Dedoc\Scramble\Support\Generator\OpenApi;
+use Dedoc\Scramble\Support\Generator\TypeTransformer;
 use Dedoc\Scramble\Support\PhpDoc;
 use Dedoc\Scramble\Tests\Files\Status;
 
@@ -137,6 +141,7 @@ it('parses unions', function (string $phpDocType, string $expectedTypeString) {
     )->toBe($expectedTypeString);
 })->with([
     ["/** @var 'idle'|'charging'|'discharging'|null */", 'string(idle)|string(charging)|string(discharging)|null'],
+    ['/** @var scalar */', 'string|int|float|boolean'],
 ]);
 
 it('normalizes legacy Collection|T[] phpdoc idiom', function (string $phpDocType, string $expectedTypeString) {
@@ -176,3 +181,14 @@ it('normalizes legacy Collection|T[] phpdoc idiom', function (string $phpDocType
         '\Illuminate\Support\Collection|\Illuminate\Database\Eloquent\Collection|array<\App\Models\Event>',
     ],
 ]);
+
+it('documents scalar phpdoc type as a union of all scalar types', function () {
+    $type = getPhpTypeFromDoc_Copy('/** @var scalar */');
+
+    $transformer = app(TypeTransformer::class, [
+        'context' => new OpenApiContext(new OpenApi('3.1.0'), new GeneratorConfig),
+    ]);
+
+    expect($transformer->transform($type)->toArray())
+        ->toEqual(['type' => ['string', 'number', 'boolean']]);
+});
