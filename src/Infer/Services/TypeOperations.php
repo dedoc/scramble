@@ -188,9 +188,11 @@ class TypeOperations
                 return $propertyType;
             }
 
-            // @todo resolve template type?
+            // @todo remove unwrapping template type
+            // Keep unwrapping property templates so later substitution cannot erase their declared bounds.
+            // Preserving them requires bound-aware substitution and reliable deferred type resolution.
             return $propertyType instanceof TemplateType
-                ? ($propertyType->is ?: new UnknownType)
+                ? ($propertyType->is ?: new MixedType)
                 : $propertyType;
         }, $receiverTypes));
 
