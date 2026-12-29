@@ -28,6 +28,7 @@ it('body parameters attaches info to inferred params', function () {
                 'name' => [
                     'type' => 'string',
                     'description' => 'The name of the company',
+                    'minLength' => 1,
                 ],
             ],
             'required' => ['name'],
@@ -227,6 +228,7 @@ it('reads BodyParameter attribute from FormRequest class', function () {
         ->toBe([
             'type' => 'string',
             'description' => 'The company name',
+            'minLength' => 1,
         ]);
 });
 #[BodyParameter('name', 'The company name')]
