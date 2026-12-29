@@ -2,6 +2,7 @@
 
 namespace Dedoc\Scramble\Support\RuleTransforming;
 
+use Dedoc\Scramble\Diagnostics\DiagnosticsCollector;
 use Dedoc\Scramble\GeneratorConfig;
 use Dedoc\Scramble\OpenApiContext;
 use Dedoc\Scramble\Support\ContainerUtils;
@@ -18,6 +19,7 @@ class RuleTransformerContext
         public Collection $fieldRules,
         public OpenApi $openApi,
         public GeneratorConfig $config,
+        public DiagnosticsCollector $diagnostics = new DiagnosticsCollector,
     ) {}
 
     /**
@@ -28,6 +30,7 @@ class RuleTransformerContext
         return ContainerUtils::makeContextable(RuleTransformerContext::class, [
             OpenApi::class => $openApiContext->openApi,
             GeneratorConfig::class => $openApiContext->config,
+            DiagnosticsCollector::class => $openApiContext->diagnostics,
             ...$bindings,
         ]);
     }
