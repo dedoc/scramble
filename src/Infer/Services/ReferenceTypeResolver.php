@@ -756,6 +756,7 @@ class ReferenceTypeResolver
             ));
 
         $returnType = $callee->getReturnType();
+        $isReturningThis = $returnType instanceof SelfType;
 
         /*
          * Return type: PhpDoc `self` / `$this` placeholders bind to the method receiver (`$calledOnType`).
@@ -796,7 +797,7 @@ class ReferenceTypeResolver
             $selfOutType = $callee->getSelfOutType();
         }
 
-        if ($returnType instanceof ObjectType && $selfOutType instanceof Generic) {
+        if ($isReturningThis && $returnType instanceof ObjectType && $selfOutType instanceof Generic) {
             $returnType = $this->applySelfOutType($returnType, $selfOutType, $templatesMap);
         }
 
