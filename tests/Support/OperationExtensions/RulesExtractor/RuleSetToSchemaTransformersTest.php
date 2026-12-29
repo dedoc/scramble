@@ -8,6 +8,8 @@ use Dedoc\Scramble\RuleTransformers\AcceptedRule;
 use Dedoc\Scramble\RuleTransformers\EnumRule;
 use Dedoc\Scramble\RuleTransformers\InRule;
 use Dedoc\Scramble\Support\Generator\OpenApi;
+use Dedoc\Scramble\Support\Generator\Types\ArrayType;
+use Dedoc\Scramble\Support\Generator\Types\IntegerType;
 use Dedoc\Scramble\Support\Generator\TypeTransformer;
 use Dedoc\Scramble\Support\OperationExtensions\RulesEvaluator\TypeToRules;
 use Dedoc\Scramble\Support\RuleTransforming\RuleSetToSchemaTransformer;
@@ -263,6 +265,29 @@ EOF,
 });
 
 describe(InRule::class, function () {
+    test('in rule respects the field type', function (string|array $rules, string $type, array $enum) {
+        $schema = $this->transformer->transform($rules);
+
+        expect($schema->toArray())->toBe(['type' => $type, 'enum' => $enum]);
+    })->with([
+        'integer factory' => [['integer', Rule::in([1, 2])], 'integer', [1, 2]],
+        'integer' => ['integer|in:1,2', 'integer', [1, 2]],
+        'numeric' => ['numeric|in:1.5,2.5', 'number', [1.5, 2.5]],
+        'reversed' => ['in:-1,0|integer', 'integer', [-1, 0]],
+        'string' => ['string|in:1,2', 'string', ['1', '2']],
+        'no truncation' => ['integer|in:1,2.5,abc', 'integer', [1, '2.5', 'abc']],
+        'no rounding' => ['numeric|in:1,9223372036854775808,1.00000000000000001', 'number', [1, '9223372036854775808', '1.00000000000000001']],
+    ]);
+
+    test('in rule respects the field type of array items', function () {
+        $array = new ArrayType;
+        $array->items = new IntegerType;
+
+        $schema = $this->transformer->transform('in:1,2', $array);
+
+        expect($schema->toArray()['items'])->toBe(['type' => 'integer', 'enum' => [1, 2]]);
+    });
+
     test('string in rule keeps its existing parameter handling', function () {
         $schema = $this->transformer->transform(['in:"a,b","say ""hello"" now"']);
 
