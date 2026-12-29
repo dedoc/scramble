@@ -38,6 +38,8 @@ use PHPStan\PhpDocParser\Ast\Type\GenericTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\IntersectionTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\NullableTypeNode;
+use PHPStan\PhpDocParser\Ast\Type\ObjectShapeItemNode;
+use PHPStan\PhpDocParser\Ast\Type\ObjectShapeNode;
 use PHPStan\PhpDocParser\Ast\Type\ThisTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\TypeNode;
 use PHPStan\PhpDocParser\Ast\Type\UnionTypeNode;
@@ -70,20 +72,14 @@ class PhpDocTypeHelper
         }
 
         if ($type instanceof ArrayShapeNode) {
-            return new KeyedArrayType(array_map(
-                function (ArrayShapeItemNode $t) {
-                    $keyName = $t->keyName instanceof IdentifierTypeNode
-                        ? $t->keyName->name
-                        : $t->keyName->value ?? null;
+            return new KeyedArrayType(array_map(self::toArrayItem(...), $type->items));
+        }
 
-                    return new ArrayItemType_(
-                        $keyName,
-                        static::toType($t->valueType),
-                        $t->optional,
-                    );
-                },
-                $type->items,
-            ));
+        if ($type instanceof ObjectShapeNode) {
+            return new KeyedArrayType(
+                array_map(self::toArrayItem(...), $type->items),
+                isList: false, // An object is never a list, even when it is empty or has only numeric property names.
+            );
         }
 
         if ($type instanceof ArrayTypeNode) {
@@ -175,6 +171,19 @@ class PhpDocTypeHelper
         }
 
         return new UnknownType('Unknown phpDoc type ['.$type.']');
+    }
+
+    private static function toArrayItem(ArrayShapeItemNode|ObjectShapeItemNode $item): ArrayItemType_
+    {
+        $keyName = $item->keyName instanceof IdentifierTypeNode
+            ? $item->keyName->name
+            : $item->keyName->value ?? null;
+
+        return new ArrayItemType_(
+            $keyName,
+            static::toType($item->valueType),
+            $item->optional,
+        );
     }
 
     /**
