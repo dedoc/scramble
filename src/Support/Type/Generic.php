@@ -60,12 +60,28 @@ class Generic extends ObjectType
                 return null;
             }
 
-            if (array_key_exists($t->name, $inferredTemplates)) {
-                return $inferredTemplates[$t->name];
+            if (! array_key_exists($t->name, $inferredTemplates)) {
+                return null;
             }
 
-            return null;
+            $inferredType = $inferredTemplates[$t->name];
+
+            // An argument that may be anything says less about the property than its declared type.
+            return $t->is && $this->mayBeAnything($inferredType) && ! $this->mayBeAnything($t->is)
+                ? $t->is
+                : $inferredType;
         });
+    }
+
+    private function mayBeAnything(Type $type): bool
+    {
+        foreach ($type instanceof Union ? $type->types : [$type] as $t) {
+            if ($t instanceof UnknownType || $t instanceof MixedType) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function isSame(Type $type)
