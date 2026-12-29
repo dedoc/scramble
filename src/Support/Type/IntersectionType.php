@@ -2,9 +2,7 @@
 
 namespace Dedoc\Scramble\Support\Type;
 
-use Dedoc\Scramble\Support\Type\Contracts\LateResolvingType;
-
-class IntersectionType extends AbstractType implements LateResolvingType
+class IntersectionType extends AbstractType
 {
     /** @var Type[] */
     public array $types;
@@ -17,24 +15,6 @@ class IntersectionType extends AbstractType implements LateResolvingType
     public function nodes(): array
     {
         return ['types'];
-    }
-
-    public function resolve(): Type
-    {
-        if (! $this->isResolvable()) {
-            return $this;
-        }
-
-        return array_reduce(
-            $this->types,
-            fn (Type $result, Type $type) => $result->intersect($type),
-            new MixedType,
-        );
-    }
-
-    public function isResolvable(): bool
-    {
-        return collect($this->types)->every(fn (Type $type) => TypeHelper::isResolvable($type));
     }
 
     public function isSame(Type $type)

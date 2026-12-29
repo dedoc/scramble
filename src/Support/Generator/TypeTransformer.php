@@ -22,9 +22,7 @@ use Dedoc\Scramble\Support\Generator\Types\Type as OpenApiType;
 use Dedoc\Scramble\Support\Generator\Types\UnknownType;
 use Dedoc\Scramble\Support\Helpers\ExamplesExtractor;
 use Dedoc\Scramble\Support\PhpDoc;
-use Dedoc\Scramble\Support\Type\AbstractTypeVisitor;
 use Dedoc\Scramble\Support\Type\ArrayItemType_;
-use Dedoc\Scramble\Support\Type\Contracts\LateResolvingType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralFloatType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralIntegerType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralStringType;
@@ -32,7 +30,6 @@ use Dedoc\Scramble\Support\Type\ObjectType as InferObjectType;
 use Dedoc\Scramble\Support\Type\TemplateType;
 use Dedoc\Scramble\Support\Type\Type;
 use Dedoc\Scramble\Support\Type\TypeHelper;
-use Dedoc\Scramble\Support\Type\TypeTraverser;
 use Dedoc\Scramble\Support\Type\TypeWalker;
 use Dedoc\Scramble\Support\Type\Union;
 use Dedoc\Scramble\Support\Type\UnknownType as InferUnknownType;
@@ -41,7 +38,6 @@ use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Str;
 use PHPStan\PhpDocParser\Ast\PhpDoc\DeprecatedTagValueNode;
 use PHPStan\PhpDocParser\Ast\PhpDoc\PhpDocNode;
-use WeakMap;
 
 /**
  * Transforms PHP type to OpenAPI schema type.
@@ -115,7 +111,7 @@ class TypeTransformer
 
     public function transform(Type $type): OpenApiType
     {
-        $type = $this->prepareTypeForSchema($type);
+        $type = $this->unwrapTemplates($type);
 
         $openApiType = $this->shouldCache($type)
             ? $this->transformCached($type)
@@ -124,44 +120,11 @@ class TypeTransformer
         return $this->applyTypeAttributes($openApiType, $type);
     }
 
-    private function prepareTypeForSchema(Type $type): Type
+    private function unwrapTemplates(Type $type): Type
     {
-        $pendingLateTypes = new WeakMap;
-        $type = $this->unwrapTemplates($type, $pendingLateTypes);
-
-        return (new TypeTraverser([
-            new class($pendingLateTypes) extends AbstractTypeVisitor
-            {
-                /** @param WeakMap<Type, bool> $pendingLateTypes */
-                public function __construct(private WeakMap $pendingLateTypes) {}
-
-                public function leave(Type $type): ?Type
-                {
-                    if (isset($this->pendingLateTypes[$type]) && $type instanceof LateResolvingType && $type->isResolvable()) {
-                        return $type->resolve()->mergeAttributes($type->attributes());
-                    }
-
-                    return null;
-                }
-            },
-        ]))->traverse($type);
-    }
-
-    /** @param WeakMap<Type, bool> $pendingLateTypes */
-    private function unwrapTemplates(Type $type, WeakMap $pendingLateTypes): Type
-    {
-        return (new TypeWalker)->map($type, function (Type $t) use ($pendingLateTypes) {
-            if ($t instanceof TemplateType) {
-                return $this->unwrapTemplates($t->is ? clone $t->is : new InferUnknownType, $pendingLateTypes);
-            }
-
-            // Only finish operations that were waiting for inputs before bound substitution.
-            if ($t instanceof LateResolvingType && ! $t->isResolvable()) {
-                $pendingLateTypes[$t] = true;
-            }
-
-            return $t;
-        });
+        return (new TypeWalker)->map($type, fn (Type $t) => $t instanceof TemplateType
+            ? $this->unwrapTemplates($t->is ? clone $t->is : new InferUnknownType)
+            : $t);
     }
 
     private function getCacheKey(Type $type): string
@@ -496,7 +459,7 @@ class TypeTransformer
 
     public function toResponse(Type $type): Response|Reference|null
     {
-        $type = $this->prepareTypeForSchema($type);
+        $type = $this->unwrapTemplates($type);
 
         // In case of union type being returned and all of its types resulting in the same response, we want to make
         // sure to take only unique types to avoid having the same types in the response.

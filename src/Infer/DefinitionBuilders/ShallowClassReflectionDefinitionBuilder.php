@@ -5,7 +5,6 @@ namespace Dedoc\Scramble\Infer\DefinitionBuilders;
 use Dedoc\Scramble\Infer\Context;
 use Dedoc\Scramble\Infer\Contracts\ClassDefinitionBuilder;
 use Dedoc\Scramble\Infer\Definition\ClassDefinition;
-use Dedoc\Scramble\Infer\Definition\ClassPropertyDefinition;
 use Dedoc\Scramble\Infer\Definition\FunctionLikeAstDefinition;
 use Dedoc\Scramble\Infer\Definition\ShallowClassDefinition;
 use Dedoc\Scramble\Infer\Extensions\Event\ClassDefinitionCreatedEvent;
@@ -14,17 +13,13 @@ use Dedoc\Scramble\Infer\Services\FileNameResolver;
 use Dedoc\Scramble\PhpDoc\PhpDocTypeHelper;
 use Dedoc\Scramble\Support\PhpDoc;
 use Dedoc\Scramble\Support\Type\TemplateType;
-use Dedoc\Scramble\Support\Type\TypeHelper;
-use Dedoc\Scramble\Support\Type\UnknownType;
 use PHPStan\PhpDocParser\Ast\PhpDoc\PhpDocNode;
 use PHPStan\PhpDocParser\Ast\PhpDoc\TemplateTagValueNode;
 use ReflectionClass;
-use ReflectionProperty;
 
 class ShallowClassReflectionDefinitionBuilder implements ClassDefinitionBuilder
 {
     use BuildsEnumDefinition;
-    use BuildsPropertyType;
 
     /**
      * @param  ReflectionClass<object>  $reflection
@@ -75,35 +70,10 @@ class ShallowClassReflectionDefinitionBuilder implements ClassDefinitionBuilder
 
         $this->buildEnumDefinition($this->reflection, $classDefinition);
 
-        if (! $this->reflection->isEnum()) {
-            $this->buildProperties($classDefinition);
-        }
-
         $classDefinition->setIndex($this->index);
 
         Context::getInstance()->extensionsBroker->afterClassDefinitionCreated(new ClassDefinitionCreatedEvent($classDefinition->name, $classDefinition));
 
         return $classDefinition;
-    }
-
-    private function buildProperties(ClassDefinition $definition): void
-    {
-        $docs = new ReflectionPropertyPhpDocTypeExtractor($this->reflection);
-
-        // Protected state and magic properties can be modelled more precisely by extensions.
-        foreach ($this->reflection->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
-            if ($property->class !== $definition->name) {
-                continue;
-            }
-
-            $native = $property->getType();
-            $definition->properties[$property->name] = new ClassPropertyDefinition(
-                type: $this->buildPropertyType(
-                    $native ? TypeHelper::createTypeFromReflectionType($native, declaringClass: $definition->name) : new UnknownType,
-                    $docs->getType($property->name),
-                ),
-                isStatic: $property->isStatic(),
-            );
-        }
     }
 }

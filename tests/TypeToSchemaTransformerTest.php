@@ -14,18 +14,15 @@ use Dedoc\Scramble\Support\PhpDoc;
 use Dedoc\Scramble\Support\Type\ArrayItemType_;
 use Dedoc\Scramble\Support\Type\ArrayType;
 use Dedoc\Scramble\Support\Type\BooleanType;
-use Dedoc\Scramble\Support\Type\CoalesceType;
 use Dedoc\Scramble\Support\Type\FloatType;
 use Dedoc\Scramble\Support\Type\Generic;
 use Dedoc\Scramble\Support\Type\IntegerType;
-use Dedoc\Scramble\Support\Type\IntersectionType;
 use Dedoc\Scramble\Support\Type\KeyedArrayType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralFloatType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralStringType;
 use Dedoc\Scramble\Support\Type\MixedType;
 use Dedoc\Scramble\Support\Type\NullType;
 use Dedoc\Scramble\Support\Type\ObjectType;
-use Dedoc\Scramble\Support\Type\OffsetAccessType;
 use Dedoc\Scramble\Support\Type\StringType;
 use Dedoc\Scramble\Support\Type\TemplateType;
 use Dedoc\Scramble\Support\Type\Union;
@@ -49,22 +46,6 @@ it('unwraps nested templates before schema extensions inspect a generic', functi
 
     expect($transformer->transform($type)->toArray())->toBe(['type' => 'string'])
         ->and($type->templateTypes[0])->toBe($template);
-});
-
-it('resolves late operations after substituting template bounds for schemas', function () {
-    $template = new TemplateType('T', new KeyedArrayType([
-        new ArrayItemType_('url', new Union([new StringType, new NullType])),
-    ]));
-    $offset = new OffsetAccessType($template, new LiteralStringType('url'));
-    $type = new IntersectionType([
-        new StringType,
-        new CoalesceType($offset, new NullType),
-    ]);
-    $transformer = app(TypeTransformer::class, ['context' => $this->context]);
-
-    expect($transformer->transform($type)->toArray())->toBe(['type' => 'string'])
-        ->and($offset->type)->toBe($template)
-        ->and($type->isResolvable())->toBeFalse();
 });
 
 class UnwrappedTemplateSchemaExtension extends TypeToSchemaExtension

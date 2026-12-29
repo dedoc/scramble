@@ -393,7 +393,7 @@ class ReferenceTypeResolver
                     $pendingFinalization = null;
                 }
 
-                $callee = $this->operations->normalizeReceiver($resolvedSubject);
+                $callee = $this->normalizeResolvedCallee($resolvedSubject);
 
                 if ($this->isMutatingSelfMethod($callee, $call->methodName)) {
                     $mutatedSubject = $this->resolvePotentialMethodMutatingCall($call, $callContext, $callee);
@@ -651,9 +651,13 @@ class ReferenceTypeResolver
         return $result;
     }
 
+    /**
+     * Prepares the type of the value a method will be called on or a property will be fetched on. This includes
+     * resolving the reference type and using the lower bound of if the callee is a template type.
+     */
     private function resolveAndNormalizeCallee(Type $callee, CallContext $callContext): Type
     {
-        return $this->operations->normalizeReceiver($this->resolveCallee($callee, $callContext));
+        return $this->normalizeResolvedCallee($this->resolveCallee($callee, $callContext));
     }
 
     private function resolveCallee(Type $callee, CallContext $callContext): Type
@@ -664,6 +668,15 @@ class ReferenceTypeResolver
         }
 
         return $this->resolveInContext($callee, $callContext);
+    }
+
+    private function normalizeResolvedCallee(Type $resolved): Type
+    {
+        if ($resolved instanceof TemplateType && $resolved->is) {
+            return $resolved->is;
+        }
+
+        return $resolved;
     }
 
     /**
@@ -743,7 +756,6 @@ class ReferenceTypeResolver
             ));
 
         $returnType = $callee->getReturnType();
-        $isReturningThis = $returnType instanceof SelfType;
 
         /*
          * Return type: PhpDoc `self` / `$this` placeholders bind to the method receiver (`$calledOnType`).
@@ -784,7 +796,7 @@ class ReferenceTypeResolver
             $selfOutType = $callee->getSelfOutType();
         }
 
-        if ($isReturningThis && $returnType instanceof ObjectType && $selfOutType instanceof Generic) {
+        if ($returnType instanceof ObjectType && $selfOutType instanceof Generic) {
             $returnType = $this->applySelfOutType($returnType, $selfOutType, $templatesMap);
         }
 

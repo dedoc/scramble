@@ -31,8 +31,6 @@ interface Type
 
     public function acceptedBy(Type $otherType): bool;
 
-    public function intersect(Type $otherType): Type;
-
     /**
      * @return string[]
      */

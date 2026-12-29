@@ -101,7 +101,7 @@ test('keeps equivalent self types collapsed through conditional builder chains',
         '(new '.ConditionalBuilderChain::class.')->applyFilters('.SampleUserModel::class.'::query())',
     );
 
-    expect($type->toString())->toBe(Builder::class.'<\\Illuminate\\Database\\Eloquent\\Model>|'.ConditionalBuilderChain::class)
+    expect($type->toString())->toBe(Builder::class.'|'.ConditionalBuilderChain::class)
         ->and($widener->largestUnionSize)->toBe(2);
 });
 

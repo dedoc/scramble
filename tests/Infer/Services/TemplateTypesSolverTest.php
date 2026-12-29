@@ -2,40 +2,14 @@
 
 namespace Dedoc\Scramble\Tests\Infer\Services;
 
-use Dedoc\Scramble\Infer\Definition\FunctionLikeDefinition;
 use Dedoc\Scramble\Infer\DefinitionBuilders\FunctionLikeReflectionDefinitionBuilder;
 use Dedoc\Scramble\Infer\Scope\GlobalScope;
 use Dedoc\Scramble\Infer\Services\ReferenceTypeResolver;
 use Dedoc\Scramble\Infer\Services\TemplateTypesSolver;
 use Dedoc\Scramble\Scramble;
-use Dedoc\Scramble\Support\Type\ArrayType;
-use Dedoc\Scramble\Support\Type\FunctionType;
 use Dedoc\Scramble\Support\Type\Generic;
 use Dedoc\Scramble\Support\Type\Literal\LiteralIntegerType;
-use Dedoc\Scramble\Support\Type\MixedType;
-use Dedoc\Scramble\Support\Type\ObjectType;
 use Dedoc\Scramble\Support\Type\Reference\MethodCallReferenceType;
-use Dedoc\Scramble\Support\Type\TemplateType;
-use Dedoc\Scramble\Support\Type\Type;
-
-it('preserves native callback hints when context is mixed', function (Type $hint) {
-    $parameter = new TemplateType('TParameter', $hint);
-    $callback = new FunctionType('callback', ['value' => $parameter], $parameter);
-    $callback->templates = [$parameter];
-    $definition = new FunctionLikeDefinition(new FunctionType('map', [
-        'callback' => new FunctionType('callback', [new TemplateType('TValue')]),
-    ]));
-
-    $result = (new TemplateTypesSolver)->addContextTypesToTypelessParametersOfCallableArgument(
-        $callback, 0, $definition, ['TValue' => new MixedType],
-    );
-
-    expect($result->arguments['value']->toString())->toBe($hint->toString())
-        ->and($result->returnType->toString())->toBe($hint->toString());
-})->with([
-    'object' => [new ObjectType('Product')],
-    'array' => [new ArrayType],
-]);
 
 it('adds context type to callable arguments if needed for primitive parameters (foo_TemplateTypesSolverTest)', function (string $expression, string $expectedType) {
     $argumentType = (new TemplateTypesSolver)->addContextTypesToTypelessParametersOfCallableArgument(

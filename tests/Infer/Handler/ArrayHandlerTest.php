@@ -22,15 +22,6 @@ it('infers list type', function () {
         ->toBe('list{int(1), int(2), string(foo)}');
 });
 
-it('infers variable string keys in array literals as maps', function (string $expression, string $expected) {
-    $type = getStatementType($expression);
-
-    expect($type->toString())->toBe($expected);
-})->with([
-    'only a dynamic key' => ["[(string) random_int(0, 1) => ['revenue' => 42]]", 'array<string, array{revenue: int(42)}>'],
-    'literal and dynamic keys' => ["['mode' => 'ok', (string) random_int(0, 1) => ['revenue' => 42]]", 'array{mode: string(ok), ...<string, array{revenue: int(42)}>}'],
-]);
-
 it('infers array spread in resulting type', function () {
     expect(getStatementType("[42, 'b' => 'foo', ...['a' => 1, 'b' => 'wow', 16], 23]")->toString())
         ->toBe('array{0: int(42), b: string(wow), a: int(1), 1: int(16), 2: int(23)}');

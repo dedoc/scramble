@@ -220,27 +220,6 @@ class ParentConstructorReferenceCallee_ClassAnalyzerTest
     }
 }
 
-it('resolves class constants passed to typed parent constructors in self out types', function () {
-    $constructor = $this->classAnalyzer
-        ->analyze(ParentConstructorConstant_ClassAnalyzerTest::class)
-        ->getMethodDefinition('__construct');
-
-    expect($constructor->getSelfOutType()->toString())->toBe('self<int(401)>');
-});
-class ParentConstructorConstant_ClassAnalyzerTest extends ParentConstructorConstantCallee_ClassAnalyzerTest
-{
-    public const STATUS = 401;
-
-    public function __construct()
-    {
-        parent::__construct(self::STATUS);
-    }
-}
-class ParentConstructorConstantCallee_ClassAnalyzerTest
-{
-    public function __construct(public int $status) {}
-}
-
 it('describes properties set in setters as part of self out', function () {
     $constructor = $this->classAnalyzer
         ->analyze(SetterCall_ClassAnalyzerTest::class)

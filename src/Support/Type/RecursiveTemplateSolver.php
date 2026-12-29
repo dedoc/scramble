@@ -9,19 +9,7 @@ class RecursiveTemplateSolver
     public function solve(Type $parameter, Type $argument, TemplateType $template): ?Type
     {
         if ($template === $parameter) {
-            $argument = $argument->clone();
-
-            if ($template->is && $argument instanceof Union && collect($argument->types)->contains(fn (Type $type) => $type instanceof UnknownType)) {
-                // An uninferred branch should not broaden the known alternatives to the entire bound.
-                $types = array_map(
-                    fn (Type $type) => $type instanceof UnknownType ? $type : $template->is->intersect($type),
-                    $argument->types,
-                );
-
-                return Union::wrap(array_values(array_filter($types, fn (Type $type) => ! $type instanceof NeverType)));
-            }
-
-            return $template->is ? $template->is->intersect($argument) : $argument;
+            return $argument->clone();
         }
 
         if ($parameter instanceof Union) {

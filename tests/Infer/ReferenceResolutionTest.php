@@ -12,7 +12,7 @@ use Dedoc\Scramble\Infer\Services\ReferenceTypeResolver;
 use Dedoc\Scramble\Scramble;
 use Dedoc\Scramble\Support\Type;
 use Dedoc\Scramble\Support\Type\Generic;
-use Dedoc\Scramble\Support\Type\MixedType;
+use Dedoc\Scramble\Support\Type\UnknownType;
 use Dedoc\Scramble\Tests\Infer\stubs\InvokableFoo;
 use Dedoc\Scramble\Tests\TestUtils;
 
@@ -27,9 +27,9 @@ EOD
 
     expect($type)->toBeInstanceOf(Generic::class)
         ->and($type->name)->toBe('Foo')
-        ->and($type->toString())->toBe('Foo<mixed>')
+        ->and($type->toString())->toBe('Foo<unknown>')
         ->and($type->templateTypes)->toHaveCount(1)
-        ->and($type->templateTypes[0])->toBeInstanceOf(MixedType::class);
+        ->and($type->templateTypes[0])->toBeInstanceOf(UnknownType::class);
 });
 
 it('supports creating an object with a constructor', function () {
