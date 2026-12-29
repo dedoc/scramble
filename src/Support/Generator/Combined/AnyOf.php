@@ -42,11 +42,19 @@ class AnyOf extends Type
 
     public function serializeAs31(): mixed
     {
+        if ($this->nullable) {
+            return ['anyOf' => [(clone $this)->nullable(false)->serializeAs31(), ['type' => 'null']]];
+        }
+
         return $this->serialize(parent::serializeAs31(), fn (OpenApiSerializable $item) => $item->serializeAs31());
     }
 
     public function serializeAs32(): mixed
     {
+        if ($this->nullable) {
+            return ['anyOf' => [(clone $this)->nullable(false)->serializeAs32(), ['type' => 'null']]];
+        }
+
         return $this->serialize(parent::serializeAs32(), fn (OpenApiSerializable $item) => $item->serializeAs32());
     }
 
