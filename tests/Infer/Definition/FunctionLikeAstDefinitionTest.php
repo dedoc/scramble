@@ -40,7 +40,7 @@ test('prefers nested array phpdoc over coarse array inference', function () {
     );
     $def->type->setReturnType(ReferenceTypeResolver::getInstance()->resolve($def->getScope(), $def->getInferredReturnType()));
 
-    expect($def->getInferredReturnType()->toString())->toBe('array<mixed>')
+    expect($def->getInferredReturnType()->toString())->toBe('unknown')
         ->and($def->getReturnType()->toString())->toBe('array<array<string>>');
 });
 

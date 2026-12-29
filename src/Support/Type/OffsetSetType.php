@@ -26,34 +26,15 @@ class OffsetSetType extends AbstractType implements LateResolvingType
             return new UnknownType;
         }
 
-        if ($this->type instanceof Union) {
-            return TypeHelper::mergeTypes(...array_map(
-                fn (Type $type) => (new self($type, $this->offset, $this->value))->resolve(),
-                $this->type->types,
-            ));
-        }
-
-        if ($this->type instanceof ConditionalType) {
-            $type = $this->type;
-
-            if ($type->isResolvable()) {
-                return (new self($type->resolve(), $this->offset, $this->value))->resolve();
-            }
-
-            return new ConditionalType(
-                $type->subject,
-                $type->checkType,
-                (new self($type->ifTrue, $this->offset, $this->value))->resolve(),
-                (new self($type->ifFalse, $this->offset, $this->value))->resolve(),
-                $type->negated,
-            );
-        }
-
         if (! $this->type instanceof KeyedArrayType && ! $this->type instanceof ArrayType) {
             return new UnknownType;
         }
 
         $path = $this->normalizePath($this->offset);
+        if (! $path) {
+            return new UnknownType;
+        }
+
         $result = $this->type->clone();
 
         return $this->applyPath($result, $path, $this->value);
@@ -69,14 +50,7 @@ class OffsetSetType extends AbstractType implements LateResolvingType
 
     public function isResolvable(): bool
     {
-        $targetResolvable = TypeHelper::isResolvable($this->type)
-            || (
-                $this->type instanceof ConditionalType
-                && TypeHelper::isResolvable($this->type->ifTrue)
-                && TypeHelper::isResolvable($this->type->ifFalse)
-            );
-
-        return $targetResolvable
+        return TypeHelper::isResolvable($this->type)
             && TypeHelper::isResolvable($this->offset)
             && TypeHelper::isResolvable($this->value);
     }
@@ -92,7 +66,7 @@ class OffsetSetType extends AbstractType implements LateResolvingType
     }
 
     /**
-     * @param  list<int|string|null|Type>  $path
+     * @param  list<int|string|null>  $path
      */
     private function applyPath(ArrayType|KeyedArrayType &$target, array $path, Type $value): ArrayType|KeyedArrayType
     {
@@ -102,38 +76,7 @@ class OffsetSetType extends AbstractType implements LateResolvingType
 
         $pathItem = array_shift($path);
 
-        if ($pathItem instanceof Type || $target instanceof ArrayType) {
-            // Build the value below this key before widening the containing array.
-            $written = $value;
-            if ($path) {
-                $written = new KeyedArrayType;
-                $this->applyPath($written, $path, $value);
-            }
-
-            if ($target instanceof ArrayType) {
-                if ($pathItem instanceof Type) {
-                    $target->key = (new Union([$target->key, $pathItem]))->widen();
-                }
-                $target->value = (new Union([$target->value, $written]))->widen();
-
-                return $target;
-            }
-
-            $additional = $target->unsealed;
-            $target->unsealed = new ArrayType(
-                value: $additional instanceof ArrayType ? TypeHelper::mergeTypes($additional->value, $written) : $written,
-                key: $additional instanceof ArrayType ? TypeHelper::mergeTypes($additional->key, $pathItem) : $pathItem,
-            );
-            $target->isList = $target->isList && $target->unsealed->key instanceof IntegerType;
-
-            if (! $target->items) {
-                $target = $target->unsealed->mergeAttributes($target->attributes());
-            }
-
-            return $target;
-        }
-
-        if ($pathItem === null && count($target->items) === 0) {
+        if ($pathItem === null && $target instanceof KeyedArrayType && count($target->items) === 0) {
             $target = (new ArrayType)->mergeAttributes($target->attributes());
 
             if ($path) {
@@ -143,6 +86,14 @@ class OffsetSetType extends AbstractType implements LateResolvingType
             } else {
                 $target->value = $value;
             }
+
+            return $target;
+        }
+
+        if ($target instanceof ArrayType) {
+            $target->value = Union::wrap([$target->value, $value]);
+
+            $this->applyPath($target, $path, $value);
 
             return $target;
         }
@@ -176,25 +127,20 @@ class OffsetSetType extends AbstractType implements LateResolvingType
             }
         }
 
-        $target->isList = KeyedArrayType::checkIsList($target->items)
-            && (! $target->unsealed instanceof ArrayType || $target->unsealed->key instanceof IntegerType);
+        $target->isList = KeyedArrayType::checkIsList($target->items);
 
         return $target;
     }
 
     /**
-     * @return list<string|int|null|Type>
+     * @return null|non-empty-list<string|int|null>
      */
-    private function normalizePath(KeyedArrayType $path): array
+    private function normalizePath(KeyedArrayType $path): ?array
     {
         $pathItems = array_map(fn (ArrayItemType_ $t) => $t->value, $path->items);
 
         $normalizedPath = [];
         foreach ($pathItems as $pathItemType) {
-            if ($pathItemType instanceof TemplateType && $pathItemType->is) {
-                $pathItemType = $pathItemType->is;
-            }
-
             if ($pathItemType instanceof TemplatePlaceholderType) {
                 $normalizedPath[] = null;
 
@@ -207,7 +153,11 @@ class OffsetSetType extends AbstractType implements LateResolvingType
                 continue;
             }
 
-            $normalizedPath[] = $pathItemType;
+            return null;
+        }
+
+        if (! count($normalizedPath)) {
+            return null;
         }
 
         return $normalizedPath;

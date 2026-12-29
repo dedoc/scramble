@@ -4,12 +4,7 @@ use Dedoc\Scramble\GeneratorConfig;
 use Dedoc\Scramble\OpenApiContext;
 use Dedoc\Scramble\Support\Generator\OpenApi;
 use Dedoc\Scramble\Support\Generator\TypeTransformer;
-use Dedoc\Scramble\Support\Type\ArrayItemType_;
-use Dedoc\Scramble\Support\Type\KeyedArrayType;
-use Dedoc\Scramble\Support\Type\Literal\LiteralStringType;
-use Dedoc\Scramble\Support\Type\OffsetSetType;
 use Dedoc\Scramble\Support\Type\Type;
-use Dedoc\Scramble\Tests\TestUtils;
 
 it('handles array fetch', function () {
     expect(['a' => 1]['a'])->toHaveType('int(1)');
@@ -43,46 +38,6 @@ it('handles array modify type', function () {
 
     expect($a)->toHaveType('array{foo: int(42)}');
 });
-
-it('widens the existing array shape when the write key is not a literal', function () {
-    $a = ['mode' => 'ok'];
-    $key = (string) random_int(0, 1);
-    $a[$key] = 'updated';
-
-    expect($a)->toHaveType('array{mode: string(ok), ...<string, string(updated)>}');
-});
-
-it('widens each union array shape when the write key is not a literal', function () {
-    $flag = random_int(0, 1) === 1;
-    $a = $flag
-        ? ['mode' => 'ok']
-        : ['mode' => 'ok', 'reason' => 'x'];
-
-    $key = (string) random_int(0, 1);
-    $a[$key] = 'updated';
-
-    expect($a)->toHaveType('array{mode: string(ok), ...<string, string(updated)>}|array{mode: string(ok), reason: string(x), ...<string, string(updated)>}');
-});
-
-it('widens arrays at dynamic offsets', function (string $initial, string $key, bool $nested, string $expected) {
-    $path = new KeyedArrayType([
-        new ArrayItemType_(null, TestUtils::parseType($key)),
-        ...($nested ? [new ArrayItemType_(null, new LiteralStringType('revenue'))] : []),
-    ]);
-
-    $result = (new OffsetSetType(
-        TestUtils::parseType($initial),
-        $path,
-        TestUtils::parseType('int'),
-    ))->resolve();
-
-    expect($result->toString())->toBe($expected);
-})->with([
-    'empty array with string key becomes a map' => ['array{}', 'string', false, 'array<string, int>'],
-    'empty array with integer key becomes a list' => ['array{}', 'int', false, 'array<int>'],
-    'literal tail belongs inside the dynamic value' => ['array{}', 'string', true, 'array<string, array{revenue: int}>'],
-    'nested write preserves mixed map values' => ['array<string, mixed>', 'string', true, 'array<string, mixed>'],
-]);
 
 it('handles array deep set type', function () {
     $a = [];
