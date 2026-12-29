@@ -140,6 +140,57 @@ it('preserves constructor generics through a static factory declared to return p
     GrandchildStaticFactory_ReferenceTypeResolverTest::class,
 ]);
 
+it('uses the declared type of a property when the constructor argument may be anything', function (string $factory) {
+    $type = getStatementType(OptionsFactory_ReferenceTypeResolverTest::class.'::'.$factory.'($options)->limit');
+
+    expect($type->toString())->toBe('null|int');
+})->with([
+    'fromUnknown',
+    'fromChecked',
+    'fromMixed',
+    'fromCheckedByClassName',
+]);
+
+it('keeps the type of the constructor argument when the property is declared mixed', function () {
+    $type = getStatementType(OptionsFactory_ReferenceTypeResolverTest::class.'::fromPartlyKnown($options)->note');
+
+    expect($type->toString())->toContain('string(short)');
+});
+
+class OptionsFactory_ReferenceTypeResolverTest
+{
+    public function __construct(public ?int $limit = null, public mixed $note = null) {}
+
+    public static function fromUnknown(array $options): self
+    {
+        return new self($options['limit'] ?? null);
+    }
+
+    public static function fromChecked(array $options): self
+    {
+        $limit = $options['limit'] ?? null;
+
+        return new self(is_int($limit) && $limit > 0 ? $limit : null);
+    }
+
+    public static function fromMixed(array $options): self
+    {
+        return new self(data_get($options, 'limit'));
+    }
+
+    public static function fromPartlyKnown(array $options): self
+    {
+        return new self(note: isset($options['note']) ? $options['note'] : 'short');
+    }
+
+    public static function fromCheckedByClassName(array $options): OptionsFactory_ReferenceTypeResolverTest
+    {
+        $limit = $options['limit'] ?? null;
+
+        return new self(is_int($limit) && $limit > 0 ? $limit : null);
+    }
+}
+
 class StaticFactory_ReferenceTypeResolverTest
 {
     public $value;
