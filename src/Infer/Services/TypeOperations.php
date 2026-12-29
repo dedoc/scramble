@@ -5,12 +5,18 @@ namespace Dedoc\Scramble\Infer\Services;
 use Dedoc\Scramble\Infer\Contracts\ArgumentTypeBag;
 use Dedoc\Scramble\Infer\Definition\FunctionLikeDefinition;
 use Dedoc\Scramble\Infer\Extensions\Event\AnyMethodCallEvent;
+use Dedoc\Scramble\Infer\Extensions\Event\FunctionCallEvent;
 use Dedoc\Scramble\Infer\Extensions\Event\MethodCallEvent;
 use Dedoc\Scramble\Infer\Extensions\Event\StaticMethodCallEvent;
 use Dedoc\Scramble\Infer\Extensions\ExtensionsBroker;
 use Dedoc\Scramble\Infer\Scope\Index;
 use Dedoc\Scramble\Infer\UnresolvableArgumentTypeBag;
+use Dedoc\Scramble\Support\Type\BooleanType;
+use Dedoc\Scramble\Support\Type\CallableStringType;
+use Dedoc\Scramble\Support\Type\FloatType;
+use Dedoc\Scramble\Support\Type\FunctionType;
 use Dedoc\Scramble\Support\Type\Generic;
+use Dedoc\Scramble\Support\Type\IntegerType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralStringType;
 use Dedoc\Scramble\Support\Type\MixedType;
 use Dedoc\Scramble\Support\Type\NeverType;
@@ -32,6 +38,9 @@ class TypeOperations
         private ExtensionsBroker $extensionsBroker,
     ) {}
 
+    /**
+     * @param  ArgumentTypeBag|array<array-key, Type>  $arguments
+     */
     public function callMethod(
         Type $receiver,
         string $methodName,
@@ -87,6 +96,9 @@ class TypeOperations
         });
     }
 
+    /**
+     * @param  ArgumentTypeBag|array<array-key, Type>  $arguments
+     */
     public function callStaticMethod(
         Type|string $className,
         string $methodName,
@@ -147,6 +159,48 @@ class TypeOperations
             $this->getFunctionCallResult($targetMethod, $arguments),
             new ObjectType($calledClass->name),
         );
+    }
+
+    /**
+     * @param  ArgumentTypeBag|array<array-key, Type>  $arguments
+     */
+    public function callCallable(
+        Type $callee,
+        ArgumentTypeBag|array $arguments = [],
+        CallContext $callContext = new CallContext,
+    ): Type {
+        $arguments = $this->normalizeArguments($arguments);
+
+        return $this->distribute($callee, function (Type $callee) use ($callContext, $arguments) {
+            if ($callee instanceof ObjectType) {
+                return $this->callMethod($callee, '__invoke', $arguments, $callContext);
+            }
+
+            if ($callee instanceof FunctionType) {
+                return $this->getFunctionCallResult(new FunctionLikeDefinition($callee), $arguments);
+            }
+
+            if ($callee instanceof CallableStringType) {
+                if ($returnType = $this->extensionsBroker->getFunctionReturnType($this->functionCallEvent(
+                    name: $callee->name,
+                    arguments: $arguments,
+                    callContext: $callContext,
+                ))) {
+                    return $returnType;
+                }
+
+                return ($definition = $this->index->getFunctionDefinition($callee->name))
+                    ? $this->getFunctionCallResult($definition, $arguments)
+                    : new UnknownType;
+            }
+
+            return match (true) {
+                $callee instanceof IntegerType,
+                $callee instanceof FloatType,
+                $callee instanceof BooleanType => new NeverType,
+                default => new UnknownType,
+            };
+        });
     }
 
     public function fetchProperty(
@@ -258,6 +312,16 @@ class TypeOperations
     {
         return new StaticMethodCallEvent(
             callee: $callee,
+            name: $name,
+            arguments: $arguments,
+            index: $this->index,
+            context: $callContext,
+        );
+    }
+
+    private function functionCallEvent(string $name, ArgumentTypeBag $arguments, CallContext $callContext): FunctionCallEvent
+    {
+        return new FunctionCallEvent(
             name: $name,
             arguments: $arguments,
             index: $this->index,

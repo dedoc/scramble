@@ -4,19 +4,11 @@ namespace Dedoc\Scramble\Infer\Services;
 
 use Dedoc\Scramble\Infer\AutoResolvingArgumentTypeBag;
 use Dedoc\Scramble\Infer\Context;
-use Dedoc\Scramble\Infer\Contracts\ArgumentTypeBag;
-use Dedoc\Scramble\Infer\Definition\FunctionLikeDefinition;
-use Dedoc\Scramble\Infer\Extensions\Event\FunctionCallEvent;
 use Dedoc\Scramble\Infer\Extensions\Event\MethodCallEvent;
 use Dedoc\Scramble\Infer\Scope\Index;
 use Dedoc\Scramble\Infer\Scope\Scope;
-use Dedoc\Scramble\Support\Type\BooleanType;
-use Dedoc\Scramble\Support\Type\CallableStringType;
 use Dedoc\Scramble\Support\Type\DeferredPropertyFetchType;
-use Dedoc\Scramble\Support\Type\FloatType;
-use Dedoc\Scramble\Support\Type\FunctionType;
 use Dedoc\Scramble\Support\Type\Generic;
-use Dedoc\Scramble\Support\Type\IntegerType;
 use Dedoc\Scramble\Support\Type\Literal\LiteralStringType;
 use Dedoc\Scramble\Support\Type\MixedType;
 use Dedoc\Scramble\Support\Type\NeverType;
@@ -243,64 +235,11 @@ class ReferenceTypeResolver
 
     private function resolveCallableCallReferenceType(CallableCallReferenceType $type, CallContext $callContext): Type
     {
-        $callee = $this->resolveAndNormalizeCallee($type->callee, $callContext);
-        $arguments = new AutoResolvingArgumentTypeBag($type->arguments, $this, $callContext);
-
-        $calleeAllTypes = $callee instanceof Union
-            ? $callee->types
-            : [$callee];
-
-        return Union::wrap(array_map(function (Type $callee) use ($callContext, $type, $arguments) {
-            /*
-             * String can be callable, and object with `__invoke` can be callable as well.
-             */
-            if (
-                $callee instanceof IntegerType
-                || $callee instanceof FloatType
-                || $callee instanceof BooleanType
-            ) {
-                return new NeverType;
-            }
-
-            if ($callee instanceof CallableStringType) {
-                $returnType = Context::getInstance()->extensionsBroker->getFunctionReturnType(new FunctionCallEvent(
-                    name: $callee->name,
-                    arguments: $arguments,
-                    index: $this->index,
-                    context: $callContext,
-                ));
-
-                if ($returnType) {
-                    return $returnType;
-                }
-            }
-
-            if ($callee instanceof ObjectType) {
-                return $this->resolveInContext(
-                    new MethodCallReferenceType($callee, '__invoke', $type->arguments),
-                    $callContext,
-                );
-            }
-
-            $calleeType = $callee instanceof CallableStringType
-                ? $this->index->getFunctionDefinition($callee->name)
-                : $callee;
-
-            if (! $calleeType) {
-                return new UnknownType;
-            }
-
-            if ($calleeType instanceof FunctionType) { // When resolving into a closure.
-                $calleeType = new FunctionLikeDefinition($calleeType);
-            }
-
-            // @todo: callee now can be either in index or not, add support for other cases.
-            if (! $calleeType instanceof FunctionLikeDefinition) {
-                return new UnknownType;
-            }
-
-            return $this->getFunctionCallResult($calleeType, $arguments);
-        }, $calleeAllTypes));
+        return $this->operations->callCallable(
+            $this->resolveCallee($type->callee, $callContext),
+            new AutoResolvingArgumentTypeBag($type->arguments, $this, $callContext),
+            $callContext,
+        );
     }
 
     private function resolveNewCallReferenceType(NewCallReferenceType $type, CallContext $callContext): Type
@@ -733,78 +672,6 @@ class ReferenceTypeResolver
         $result = $this->finalizeSelf($mapped, $mutatingType);
 
         return $result instanceof ObjectType ? $result : $mutatingType;
-    }
-
-    private function getFunctionCallResult(
-        FunctionLikeDefinition $callee,
-        ArgumentTypeBag $arguments,
-        /* When this is a handling for method call */
-        ObjectType|SelfType|null $calledOnType = null,
-    ): Type {
-        $classDefinition = $calledOnType instanceof ObjectType ? $this->index->getClass($calledOnType->name) : null;
-
-        $classContextTemplates = $calledOnType && $classDefinition
-            ? (new TemplateTypesSolver)->getClassContextTemplates($calledOnType, $classDefinition)
-            : [];
-
-        $arguments = $arguments
-            ->map(fn ($t, $nameOrPosition) => (new TemplateTypesSolver)->addContextTypesToTypelessParametersOfCallableArgument(
-                $t,
-                $nameOrPosition,
-                $callee,
-                $classContextTemplates,
-            ));
-
-        $returnType = $callee->getReturnType();
-        $isReturningThis = $returnType instanceof SelfType;
-
-        /*
-         * Return type: PhpDoc `self` / `$this` placeholders bind to the method receiver (`$calledOnType`).
-         * Arguments: same for PhpDoc placeholders (`SelfType` with empty name); expression-inferred `$this`
-         * already uses `SelfType` with the lexical class name and must not be overwritten by the receiver.
-         */
-        if ($calledOnType) {
-            $returnType = $this->finalizeSelf($returnType, $calledOnType);
-
-            /*
-             * Native `self` is ObjectType('self'), not SelfType. Bind only the top-level return token
-             * to the receiver so self-out can specialize that Generic. Walking nested `self`/`static`
-             * would rewrite collection templates and late-static returns.
-             */
-            if ($returnType instanceof ObjectType && $returnType->name === StaticReference::SELF) {
-                $returnType = $calledOnType instanceof Generic
-                    ? clone $calledOnType
-                    : $calledOnType;
-            }
-
-            $arguments = $arguments->map(fn ($argType) => $this->finalizeSelfForCallableArguments($argType, $calledOnType));
-        }
-
-        $templatesMap = (new TemplateTypesSolver)
-            ->getFunctionContextTemplates($callee, $arguments)
-            ->prepend($classContextTemplates);
-
-        $returnType = (new TypeWalker)->map(
-            $returnType,
-            fn (Type $t) => $t instanceof TemplateType ? $templatesMap->get($t->name, $t) : $t,
-        );
-
-        // AST self-out named `self` is a no-op unless the return type is a Generic. Building it
-        // analyzes every $this->method() in the callee. Shallow self-outs (load, with, …) are
-        // already stored on the definition and can replace a non-generic return.
-        $selfOutType = $callee->selfOutType ?? null;
-        if (! $selfOutType instanceof Generic && $returnType instanceof Generic) {
-            $selfOutType = $callee->getSelfOutType();
-        }
-
-        if ($isReturningThis && $returnType instanceof ObjectType && $selfOutType instanceof Generic) {
-            $returnType = $this->applySelfOutType($returnType, $selfOutType, $templatesMap);
-        }
-
-        // void (unresolved) template types that are still present in the type, as this is probably an error
-        // @todo maybe better way to handle? just replacing to unknown (even taking is into account breaks a LOT, these templates will probably make sense later)
-
-        return $returnType;
     }
 
     public static function resolveClassName(Scope $scope, string $name): ?string
