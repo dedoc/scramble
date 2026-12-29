@@ -30,6 +30,7 @@ use Dedoc\Scramble\Support\Type\TypeHelper;
 use Dedoc\Scramble\Support\Type\TypeWalker;
 use Dedoc\Scramble\Support\Type\Union;
 use Dedoc\Scramble\Support\Type\UnknownType;
+use Dedoc\Scramble\Support\Type\VoidType;
 
 class TypeOperations
 {
@@ -201,6 +202,72 @@ class TypeOperations
                 default => new UnknownType,
             };
         });
+    }
+
+    /**
+     * @param  ArgumentTypeBag|array<array-key, Type>  $arguments
+     */
+    public function instantiate(
+        Type|string $className,
+        ArgumentTypeBag|array $arguments = [],
+        CallContext $callContext = new CallContext,
+    ): Type {
+        if (! $className = $this->resolveClassNameOperand($className, $callContext)) {
+            return new UnknownType;
+        }
+
+        if (! $classDefinition = $this->index->getClass($className)) {
+            /*
+             * Usually in this case we want to return UnknownType. But we certainly know that using `new` will produce
+             * an object of a type being created.
+             */
+            return new ObjectType($className);
+        }
+
+        $arguments = $this->normalizeArguments($arguments);
+
+        $typeBeingConstructed = ! $classDefinition->templateTypes
+            ? new ObjectType($className)
+            : new Generic($className, array_map(fn () => new MixedType, $classDefinition->templateTypes));
+
+        $constructorHandled = $this->extensionsBroker->getMethodReturnType($this->methodCallEvent(
+            receiver: $typeBeingConstructed,
+            name: '__construct',
+            arguments: $arguments,
+            callContext: $callContext,
+            methodDefiningClassName: $className,
+        )) instanceof VoidType;
+
+        if ($constructorHandled || ! $classDefinition->templateTypes) {
+            return $typeBeingConstructed;
+        }
+
+        $solver = new TemplateTypesSolver;
+
+        $propertyDefaultTemplateTypes = $solver
+            ->inferTemplatesFromPropertyDefaults(
+                $classDefinition->templateTypes,
+                $classDefinition->properties,
+            );
+
+        $constructorDefinition = $classDefinition->getMethodDefinition('__construct');
+
+        $templatesMap = $solver
+            ->getClassConstructorContextTemplates(
+                $classDefinition,
+                $constructorDefinition,
+                $arguments,
+            )
+            ->prepend($propertyDefaultTemplateTypes);
+
+        $resultingTemplatesMap = $solver
+            ->getGenericCreationTemplatesWithDefaults($classDefinition->templateTypes, $templatesMap);
+
+        return $this->applySelfOutType(
+            new Generic($classDefinition->name, $resultingTemplatesMap),
+            $constructorDefinition?->getSelfOutType(),
+            $templatesMap,
+        );
     }
 
     public function fetchProperty(

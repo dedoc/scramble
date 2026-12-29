@@ -4,12 +4,10 @@ namespace Dedoc\Scramble\Infer\Services;
 
 use Dedoc\Scramble\Infer\AutoResolvingArgumentTypeBag;
 use Dedoc\Scramble\Infer\Context;
-use Dedoc\Scramble\Infer\Extensions\Event\MethodCallEvent;
 use Dedoc\Scramble\Infer\Scope\Index;
 use Dedoc\Scramble\Infer\Scope\Scope;
 use Dedoc\Scramble\Support\Type\DeferredPropertyFetchType;
 use Dedoc\Scramble\Support\Type\Generic;
-use Dedoc\Scramble\Support\Type\Literal\LiteralStringType;
 use Dedoc\Scramble\Support\Type\MixedType;
 use Dedoc\Scramble\Support\Type\NeverType;
 use Dedoc\Scramble\Support\Type\NullType;
@@ -244,62 +242,14 @@ class ReferenceTypeResolver
 
     private function resolveNewCallReferenceType(NewCallReferenceType $type, CallContext $callContext): Type
     {
-        if (! $contextualClassName = $this->resolveClassNameOperand($type->name, $callContext)) {
-            return new UnknownType;
-        }
+        $className = $type->name instanceof Type
+            ? $this->resolveInContext($type->name, $callContext)
+            : $type->name;
 
-        $arguments = new AutoResolvingArgumentTypeBag($type->arguments, $this, $callContext);
-
-        if (! $classDefinition = $this->index->getClass($contextualClassName)) {
-            /*
-             * Usually in this case we want to return UnknownType. But we certainly know that using `new` will produce
-             * an object of a type being created.
-             */
-            return new ObjectType($contextualClassName);
-        }
-
-        $typeBeingConstructed = ! $classDefinition->templateTypes
-            ? new ObjectType($contextualClassName)
-            : new Generic($contextualClassName, array_map(fn () => new MixedType, $classDefinition->templateTypes));
-
-        if (Context::getInstance()->extensionsBroker->getMethodReturnType(new MethodCallEvent(
-            instance: $typeBeingConstructed,
-            name: '__construct',
-            arguments: $arguments,
-            index: $this->index,
-            context: $callContext,
-            methodDefiningClassName: $contextualClassName,
-        )) instanceof VoidType) {
-            return $typeBeingConstructed;
-        }
-
-        if (! $classDefinition->templateTypes) {
-            return new ObjectType($contextualClassName);
-        }
-
-        $propertyDefaultTemplateTypes = (new TemplateTypesSolver)
-            ->inferTemplatesFromPropertyDefaults(
-                $classDefinition->templateTypes,
-                $classDefinition->properties,
-            );
-
-        $constructorDefinition = $classDefinition->getMethodDefinition('__construct', $callContext->toScope($this->index)); // @phpstan-ignore method.deprecated
-
-        $templatesMap = (new TemplateTypesSolver)
-            ->getClassConstructorContextTemplates(
-                $classDefinition,
-                $constructorDefinition,
-                $arguments,
-            )
-            ->prepend($propertyDefaultTemplateTypes);
-
-        $resultingTemplatesMap = (new TemplateTypesSolver)
-            ->getGenericCreationTemplatesWithDefaults($classDefinition->templateTypes, $templatesMap);
-
-        return $this->applySelfOutType(
-            new Generic($classDefinition->name, $resultingTemplatesMap),
-            $constructorDefinition?->getSelfOutType(),
-            $templatesMap,
+        return $this->operations->instantiate(
+            $className,
+            new AutoResolvingArgumentTypeBag($type->arguments, $this, $callContext),
+            $callContext,
         );
     }
 
@@ -616,25 +566,6 @@ class ReferenceTypeResolver
         }
 
         return $resolved;
-    }
-
-    /**
-     * Resolves the name of the type for static context (when creating new objects and calling static methods):
-     * For example: new static/new Object/static::X/Object::X/('Object')::X
-     */
-    private function resolveClassNameOperand(Type|string $type, CallContext $callContext): ?string
-    {
-        if ($type instanceof Type) {
-            $resolvedNameType = $this->resolveInContext($type, $callContext);
-
-            if ($resolvedNameType instanceof LiteralStringType) {
-                return $resolvedNameType->value;
-            }
-
-            return null;
-        }
-
-        return self::resolveContextClassName($type, $callContext, $this->index);
     }
 
     private function applySelfOutType(ObjectType $mutatingType, ?Type $selfOutType, TemplatesMap $inferredTemplates): ObjectType
