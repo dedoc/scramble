@@ -15,7 +15,6 @@ use Dedoc\Scramble\Support\Type\ObjectType;
 use Dedoc\Scramble\Support\Type\RecursiveTemplateSolver;
 use Dedoc\Scramble\Support\Type\Reference\CallableCallReferenceType;
 use Dedoc\Scramble\Support\Type\Reference\ConstFetchReferenceType;
-use Dedoc\Scramble\Support\Type\Reference\MethodCall;
 use Dedoc\Scramble\Support\Type\Reference\MethodCallReferenceType;
 use Dedoc\Scramble\Support\Type\Reference\NewCallReferenceType;
 use Dedoc\Scramble\Support\Type\Reference\PotentialMethodMutatingCallType;
@@ -131,48 +130,6 @@ class ReferenceTypeResolver
         return false;
     }
 
-    /**
-     * When a parent method returns `static`, chained calls on that value must still resolve
-     * methods on the current class (late static binding), without widening the return type.
-     */
-    private function resolveStaticCalleeForMethodLookup(Type $calleeType, CallContext $callContext): Type
-    {
-        // A forwarded parent method still dispatches $this on the child.
-        $isThis = $calleeType instanceof SelfType && $calleeType->name === $callContext->definingClassName;
-
-        if (
-            $calleeType instanceof ObjectType
-            && ($calleeType->name === StaticReference::STATIC || $isThis)
-            && $callContext->calledClass
-        ) {
-            return new SelfType($callContext->calledClass->name);
-        }
-
-        return $calleeType;
-    }
-
-    private function finalizeSelf(Type $type, Type $concreteSelfType): Type
-    {
-        return (new TypeWalker)->map($type, function (Type $t) use ($concreteSelfType) {
-            return $t instanceof SelfType ? $concreteSelfType : $t;
-        });
-    }
-
-    /**
-     * Replaces `SelfType` to `$calledOnType` only if it is coming from PHPDoc annotation (empty name). For now this
-     * happens only when argument type is augmented by {@see TemplateTypesSolver::addContextTypesToTypelessParametersOfCallableArgument}.
-     */
-    private function finalizeSelfForCallableArguments(Type $type, Type $calledOnType): Type
-    {
-        return (new TypeWalker)->map($type, function (Type $t) use ($calledOnType) {
-            if (! $t instanceof SelfType || $t->name !== '') {
-                return $t;
-            }
-
-            return $calledOnType;
-        });
-    }
-
     private function finalizeType(Type $type, Type $originalType): Type
     {
         $attributes = $type->attributes();
@@ -204,7 +161,7 @@ class ReferenceTypeResolver
             }
         }
 
-        return (new ConstFetchTypeGetter)($callContext->toScope($this->index), $contextualCalleeName, $type->constName); // @phpstan-ignore method.deprecated
+        return (new ConstFetchTypeGetter)($contextualCalleeName, $type->constName); // @phpstan-ignore method.deprecated
     }
 
     private function resolveMethodCallReferenceType(MethodCallReferenceType $type, CallContext $callContext): Type
@@ -285,7 +242,12 @@ class ReferenceTypeResolver
                 $callee = $this->normalizeResolvedCallee($resolvedSubject);
 
                 if ($this->isMutatingSelfMethod($callee, $call->methodName)) {
-                    $mutatedSubject = $this->resolvePotentialMethodMutatingCall($call, $callContext, $callee);
+                    $mutatedSubject = $this->operations->receiverAfterMethodCall(
+                        $callee,
+                        $call->methodName,
+                        new AutoResolvingArgumentTypeBag($call->arguments, $this, $callContext),
+                        $callContext,
+                    );
 
                     if ($mutatedSubject !== $resolvedSubject) {
                         $resolvedSubject = $mutatedSubject;
@@ -303,60 +265,6 @@ class ReferenceTypeResolver
         return $resolvedSubject;
     }
 
-    private function resolvePotentialMethodMutatingCall(
-        MethodCall $type,
-        CallContext $callContext,
-        Type $callee,
-    ): Type {
-        $arguments = new AutoResolvingArgumentTypeBag($type->arguments, $this, $callContext);
-
-        $calleeAllTypes = $callee instanceof Union
-            ? $callee->types
-            : [$callee];
-
-        return Union::wrap(array_map(function (Type $callee) use ($callContext, $type, $arguments) {
-            $callee = $this->resolveStaticCalleeForMethodLookup($callee, $callContext);
-
-            if (! $callee instanceof ObjectType) {
-                return $callee;
-            }
-
-            if (! $calleeDefinition = $this->index->getClass($callee->name)) {
-                return $callee;
-            }
-
-            if (! $methodDefinition = $calleeDefinition->getMethodDefinition($type->methodName, $callContext->toScope($this->index))) { // @phpstan-ignore method.deprecated
-                return $callee;
-            }
-
-            $selfOutType = $methodDefinition->getSelfOutType();
-            if (! $selfOutType instanceof Generic) {
-                return $callee;
-            }
-
-            $classContextTemplates = (new TemplateTypesSolver)->getClassContextTemplates($callee, $calleeDefinition);
-
-            $arguments = $arguments->map(fn (Type $t, string|int $key) => (new TemplateTypesSolver)->addContextTypesToTypelessParametersOfCallableArgument(
-                $t,
-                $key,
-                $methodDefinition,
-                $classContextTemplates,
-            ));
-
-            $arguments = $arguments->map(fn (Type $argType) => $this->finalizeSelfForCallableArguments($argType, $callee));
-
-            $templatesMap = (new TemplateTypesSolver)
-                ->getFunctionContextTemplates($methodDefinition, $arguments)
-                ->prepend($classContextTemplates);
-
-            return $this->applySelfOutType(
-                $callee,
-                $selfOutType,
-                $templatesMap,
-            );
-        }, $calleeAllTypes));
-    }
-
     private function isMutatingSelfMethod(Type $type, string $methodName): bool
     {
         $members = $type instanceof Union ? $type->types : [$type];
@@ -370,7 +278,7 @@ class ReferenceTypeResolver
                 return false;
             }
 
-            if (! $method = $this->index->getClass($member->name)?->getMethodDefinition($methodName)) {
+            if (! $method = $this->index->getClass($member->name)?->getMethod($methodName)) {
                 return false;
             }
 
@@ -402,7 +310,7 @@ class ReferenceTypeResolver
                 return false;
             }
 
-            if (! $method = $this->index->getClass($member->name)?->getMethodDefinition($methodName)) {
+            if (! $method = $this->index->getClass($member->name)?->getMethod($methodName)) {
                 return false;
             }
 
@@ -566,43 +474,6 @@ class ReferenceTypeResolver
         }
 
         return $resolved;
-    }
-
-    private function applySelfOutType(ObjectType $mutatingType, ?Type $selfOutType, TemplatesMap $inferredTemplates): ObjectType
-    {
-        if (! $selfOutType instanceof Generic) {
-            return $mutatingType;
-        }
-
-        if ($selfOutType->name === 'self') {
-            if (! $mutatingType instanceof Generic) {
-                return $mutatingType;
-            }
-
-            $resultingTemplatesMap = $mutatingType->templateTypes;
-
-            foreach ($selfOutType->templateTypes as $index => $genericSelfOutTypePart) {
-                if ($genericSelfOutTypePart instanceof TemplatePlaceholderType) {
-                    continue;
-                }
-
-                $resultingTemplatesMap[$index] = (new TypeWalker)->map(
-                    $genericSelfOutTypePart,
-                    fn ($t) => $t instanceof TemplateType ? $inferredTemplates->get($t->name, $t) : $t,
-                );
-            }
-
-            return tap(clone $mutatingType, fn (Generic $t) => $t->templateTypes = $resultingTemplatesMap);
-        }
-
-        $mapped = (new TypeWalker)->map(
-            $selfOutType->clone(),
-            fn ($t) => $t instanceof TemplateType ? $inferredTemplates->get($t->name, $t) : $t,
-        );
-
-        $result = $this->finalizeSelf($mapped, $mutatingType);
-
-        return $result instanceof ObjectType ? $result : $mutatingType;
     }
 
     public static function resolveClassName(Scope $scope, string $name): ?string

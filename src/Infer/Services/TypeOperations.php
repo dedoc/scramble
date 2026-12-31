@@ -83,7 +83,7 @@ class TypeOperations
                 return new UnknownType;
             }
 
-            if (! $methodDefinition = $classDefinition->getMethodDefinition($methodName)) {
+            if (! $methodDefinition = $classDefinition->getMethod($methodName)) {
                 return new NeverType;
             }
 
@@ -250,7 +250,7 @@ class TypeOperations
                 $classDefinition->properties,
             );
 
-        $constructorDefinition = $classDefinition->getMethodDefinition('__construct');
+        $constructorDefinition = $classDefinition->getMethod('__construct');
 
         $templatesMap = $solver
             ->getClassConstructorContextTemplates(
@@ -268,6 +268,60 @@ class TypeOperations
             $constructorDefinition?->getSelfOutType(),
             $templatesMap,
         );
+    }
+
+    /**
+     * @param  ArgumentTypeBag|array<array-key, Type>  $arguments
+     */
+    public function receiverAfterMethodCall(
+        Type $receiver,
+        string $methodName,
+        ArgumentTypeBag|array $arguments = [],
+        CallContext $callContext = new CallContext,
+    ): Type {
+        $arguments = $this->normalizeArguments($arguments);
+
+        return $this->distribute($receiver, function (Type $receiver) use ($callContext, $methodName, $arguments) {
+            $receiver = $this->resolveStaticCalleeForMethodLookup($receiver, $callContext);
+
+            if (! $receiver instanceof ObjectType) {
+                return $receiver;
+            }
+
+            if (! $classDefinition = $this->index->getClass($receiver->name)) {
+                return $receiver;
+            }
+
+            if (! $methodDefinition = $classDefinition->getMethod($methodName)) {
+                return $receiver;
+            }
+
+            $selfOutType = $methodDefinition->getSelfOutType();
+            if (! $selfOutType instanceof Generic) {
+                return $receiver;
+            }
+
+            $classContextTemplates = (new TemplateTypesSolver)->getClassContextTemplates($receiver, $classDefinition);
+
+            $arguments = $arguments->map(fn (Type $t, string|int $key) => (new TemplateTypesSolver)->addContextTypesToTypelessParametersOfCallableArgument(
+                $t,
+                $key,
+                $methodDefinition,
+                $classContextTemplates,
+            ));
+
+            $arguments = $arguments->map(fn (Type $argType) => $this->finalizeSelfForCallableArguments($argType, $receiver));
+
+            $templatesMap = (new TemplateTypesSolver)
+                ->getFunctionContextTemplates($methodDefinition, $arguments)
+                ->prepend($classContextTemplates);
+
+            return $this->applySelfOutType(
+                $receiver,
+                $selfOutType,
+                $templatesMap,
+            );
+        });
     }
 
     public function fetchProperty(

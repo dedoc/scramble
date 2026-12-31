@@ -160,7 +160,7 @@ class ShallowTypeResolver
             $callee = $contextualCalleeName;
         }
 
-        return (new ConstFetchTypeGetter)($scope, $callee, $type->constName);
+        return (new ConstFetchTypeGetter)($callee, $type->constName);
     }
 
     private function resolveCallableCallReferenceType(Scope $scope, CallableCallReferenceType $type): Type

@@ -12,7 +12,7 @@ use Dedoc\Scramble\Support\Type\UnknownType;
 
 class ConstFetchTypeGetter
 {
-    public function __invoke(Scope $scope, string $className, string $constName): Type
+    public function __invoke(string $className, string $constName): Type
     {
         if ($constName === 'class') {
             return new GenericClassStringType(new ObjectType($className));
