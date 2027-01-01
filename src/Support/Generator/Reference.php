@@ -90,7 +90,7 @@ class Reference extends Type implements JsonSerializable, OpenApiSerializable
     {
         $casesDescription = $this->getEnumReferenceCasesDescription();
 
-        if ($description && $casesDescription) {
+        if ($description && $casesDescription && ! str_ends_with($description, $casesDescription)) {
             $description = Str::replaceLast($casesDescription, '', $description)."\n".$casesDescription;
         }
 
@@ -103,7 +103,8 @@ class Reference extends Type implements JsonSerializable, OpenApiSerializable
      */
     private function getEnumReferenceCasesDescription(): ?string
     {
-        if ($this->uri !== null) {
+        // A filtered enum rule already supplies its own case table on the field.
+        if ($this->uri !== null || $this->hasAttribute('casesDescription')) {
             return null;
         }
 
