@@ -109,34 +109,28 @@ class TypeOperations
     ): Type {
         $arguments = $this->normalizeArguments($arguments);
 
-        $isForwardingCall = in_array($className, StaticReference::KEYWORDS, true);
-        $thisAvailable = ! $callContext->isStatic && $callContext->calledClass !== null;
+        $forwardedClass = in_array($className, StaticReference::KEYWORDS, true) ? $callContext->calledClass : null;
 
         if (! $className = $this->resolveClassNameOperand($className, $callContext)) {
             return new UnknownType;
         }
 
         $definingClass = $this->index->getClass($className);
-        $calledClass = $isForwardingCall
-            ? ($callContext->calledClass ?? $definingClass)
-            : $definingClass;
 
         // TODO: This may trigger AST analysis, and that MAY not be needed if extension will decide and return a result
         $targetMethod = $definingClass
-            ?->getUnboundMethodDefinition($methodName)
-            ?->calledOn($calledClass);
+            ? $definingClass->getUnboundMethodDefinition($methodName)?->calledOn($forwardedClass ?? $definingClass)
+            : null;
 
-        $isMethodCall = $isForwardingCall
-            && $thisAvailable
-            && ! ($targetMethod?->isStatic ?? false);
+        $isMethodCall = $forwardedClass && ! $callContext->isStatic && ! ($targetMethod->isStatic ?? false);
 
         $extensionReturnType = $isMethodCall
             ? $this->extensionsBroker->getMethodReturnType($this->methodCallEvent(
-                receiver: new SelfType($callContext->calledClass->name),
+                receiver: new SelfType($forwardedClass->name),
                 name: $methodName,
                 arguments: $arguments,
                 callContext: $callContext,
-                methodDefiningClassName: $targetMethod?->definingClassName ?? $className,
+                methodDefiningClassName: $targetMethod->definingClassName ?? $className,
             ))
             : $this->extensionsBroker->getStaticMethodReturnType($this->staticMethodCallEvent(
                 callee: $className,
@@ -159,7 +153,7 @@ class TypeOperations
 
         return $this->finalizeStatic(
             $this->getFunctionCallResult($targetMethod, $arguments),
-            new ObjectType($calledClass->name),
+            new ObjectType($forwardedClass->name ?? $definingClass->name),
         );
     }
 
@@ -506,6 +500,7 @@ class TypeOperations
         );
     }
 
+    /** @param ArgumentTypeBag|array<array-key, Type> $arguments */
     private function normalizeArguments(ArgumentTypeBag|array $arguments): ArgumentTypeBag
     {
         return $arguments instanceof ArgumentTypeBag

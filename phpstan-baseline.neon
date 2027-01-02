@@ -643,18 +643,6 @@ parameters:
 			path: src/Infer/Extensions/AfterSideEffectCallAnalyzed.php
 
 		-
-			message: '#^Method Dedoc\\Scramble\\Infer\\Extensions\\Event\\FunctionCallEvent\:\:getDefinition\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/Infer/Extensions/Event/FunctionCallEvent.php
-
-		-
-			message: '#^Method Dedoc\\Scramble\\Infer\\Extensions\\Event\\FunctionCallEvent\:\:getName\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/Infer/Extensions/Event/FunctionCallEvent.php
-
-		-
 			message: '#^Method Dedoc\\Scramble\\Infer\\Extensions\\Event\\MethodCallEvent\:\:getDefinition\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
@@ -1305,12 +1293,6 @@ parameters:
 		-
 			message: '#^Match expression does not handle remaining value\: string$#'
 			identifier: match.unhandled
-			count: 1
-			path: src/Infer/Services/ShallowTypeResolver.php
-
-		-
-			message: '#^Parameter \#2 \$className of callable Dedoc\\Scramble\\Infer\\Services\\ConstFetchTypeGetter expects string, Dedoc\\Scramble\\Support\\Type\\Reference\\StaticReference\|string given\.$#'
-			identifier: argument.type
 			count: 1
 			path: src/Infer/Services/ShallowTypeResolver.php
 

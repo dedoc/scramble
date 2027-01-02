@@ -106,6 +106,17 @@ class MethodArgumentAssignment_ClassAnalyzerTest
     }
 }
 
+class ChildAssignment_ClassAnalyzerTest extends MethodArgumentAssignment_ClassAnalyzerTest
+{
+    public $bar = 'kept';
+}
+
+it('preserves child properties when an inherited setter updates the receiver', function () {
+    $child = getVariableTypeAfter('$a = new ChildAssignment_ClassAnalyzerTest; $a->setFoo(42);', 'a');
+
+    expect($child->toString())->toBe('ChildAssignment_ClassAnalyzerTest<array{foo: int(42)}, string(kept)>');
+});
+
 it('describes arguments foo assignments as self out type on any method', function () {
     $method = $this->classAnalyzer
         ->analyze(FooRecursive_ClassAnalyzerTest::class)

@@ -145,8 +145,8 @@ class ShallowTypeResolver
     {
         $callee = $type->callee;
 
-        if ($type->callee instanceof StaticReference) {
-            $contextualCalleeName = match ($type->callee->keyword) {
+        if ($callee instanceof StaticReference) {
+            $contextualCalleeName = match ($callee->keyword) {
                 StaticReference::SELF => $scope->context->functionDefinition?->definingClassName,
                 StaticReference::STATIC => $scope->context->classDefinition?->name,
                 StaticReference::PARENT => $scope->context->classDefinition?->parentFqn,
