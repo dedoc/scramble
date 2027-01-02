@@ -19,8 +19,18 @@ class IntersectionType extends AbstractType
 
     public function isSame(Type $type)
     {
-        return $type instanceof static
-            && collect($this->types)->every(fn (Type $t, $i) => $t->isSame($type->types[$i]));
+        if (! $type instanceof static) {
+            return false;
+        }
+
+        if (count($this->types) !== count($type->types)) {
+            return false;
+        }
+
+        $otherTypes = array_values($type->types);
+
+        return collect(array_values($this->types))
+            ->every(fn (Type $t, int $i) => $t->isSame($otherTypes[$i]));
     }
 
     public function toString(): string
