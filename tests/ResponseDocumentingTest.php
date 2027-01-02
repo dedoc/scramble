@@ -213,3 +213,17 @@ class Foo_TestEight
         return response()->json(new Foo_TestEightResource(unknown()));
     }
 }
+
+test('documents a conditional return type as a union of both branches', function () {
+    $openApiDocument = generateForRoute(fn () => \Illuminate\Support\Facades\Route::get('api/test', [Foo_TestNine::class, 'index']));
+
+    expect($openApiDocument['paths']['/test']['get']['responses'][200]['content']['application/json']['schema'])
+        ->toBe(['type' => ['integer', 'string']]);
+})->skip(fn () => ! class_exists(\PHPStan\PhpDocParser\Ast\Type\ConditionalTypeNode::class));
+class Foo_TestNine
+{
+    /**
+     * @return ($flag is true ? int : string)
+     */
+    public function index(bool $flag) {}
+}
