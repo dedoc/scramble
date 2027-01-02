@@ -21,6 +21,7 @@ use Dedoc\Scramble\Support\Type\Literal\LiteralStringType;
 use Dedoc\Scramble\Support\Type\MixedType;
 use Dedoc\Scramble\Support\Type\NeverType;
 use Dedoc\Scramble\Support\Type\ObjectType;
+use Dedoc\Scramble\Support\Type\RecursiveTemplateSolver;
 use Dedoc\Scramble\Support\Type\Reference\StaticReference;
 use Dedoc\Scramble\Support\Type\SelfType;
 use Dedoc\Scramble\Support\Type\TemplatePlaceholderType;
@@ -322,6 +323,61 @@ class TypeOperations
                 $templatesMap,
             );
         });
+    }
+
+    public function fetchConstant(
+        string $className,
+        string $constantName,
+        CallContext $callContext = new CallContext,
+    ): Type {
+        $resolvedClassName = $this->resolveContextClassName($className, $callContext);
+
+        if (! $resolvedClassName) {
+            return new UnknownType("Cannot properly analyze [(#{$className})::{$constantName}] reference type as static keyword used in non-class context, or current class scope has no parent.");
+        }
+
+        return (new ConstFetchTypeGetter)($resolvedClassName, $constantName);
+    }
+
+    public function receiverAfterPropertyAssignment(
+        Type $receiver,
+        string $propertyName,
+        Type $value,
+    ): Type {
+        if (! $receiver instanceof ObjectType) {
+            return $receiver;
+        }
+
+        $result = $receiver->withAssignedPropertyType($propertyName, $value);
+
+        if (! $result instanceof Generic) {
+            return $result;
+        }
+
+        if (! $classDefinition = $this->index->getClass($result->name)) {
+            return $result;
+        }
+
+        if (! $propertyDefinition = $classDefinition->getPropertyDefinition($propertyName)) {
+            return $result;
+        }
+
+        if (! $declaredPropertyType = $propertyDefinition->type) {
+            return $result;
+        }
+
+        $propertyTemplates = (new TypeWalker)->findAll($declaredPropertyType, fn (Type $t) => $t instanceof TemplateType);
+        foreach ($classDefinition->templateTypes as $index => $classTemplate) {
+            if (! in_array($classTemplate, $propertyTemplates, strict: true)) {
+                continue;
+            }
+
+            if ($inferred = (new RecursiveTemplateSolver)->solve($declaredPropertyType, $value, $classTemplate)) {
+                $result->templateTypes[$index] = $inferred;
+            }
+        }
+
+        return $result;
     }
 
     public function fetchProperty(

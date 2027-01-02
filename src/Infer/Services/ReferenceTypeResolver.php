@@ -12,7 +12,6 @@ use Dedoc\Scramble\Support\Type\MixedType;
 use Dedoc\Scramble\Support\Type\NeverType;
 use Dedoc\Scramble\Support\Type\NullType;
 use Dedoc\Scramble\Support\Type\ObjectType;
-use Dedoc\Scramble\Support\Type\RecursiveTemplateSolver;
 use Dedoc\Scramble\Support\Type\Reference\CallableCallReferenceType;
 use Dedoc\Scramble\Support\Type\Reference\ConstFetchReferenceType;
 use Dedoc\Scramble\Support\Type\Reference\MethodCallReferenceType;
@@ -150,18 +149,11 @@ class ReferenceTypeResolver
 
     private function resolveConstFetchReferenceType(ConstFetchReferenceType $type, CallContext $callContext): Type
     {
-        $contextualCalleeName = $type->callee;
-
-        if ($contextualCalleeName instanceof StaticReference) {
-            $contextualCalleeName = self::resolveContextClassName($contextualCalleeName->keyword, $callContext, $this->index);
-
-            // This can only happen if any of static reserved keyword used in non-class context – hence considering not possible for now.
-            if (! $contextualCalleeName) {
-                return new UnknownType("Cannot properly analyze [{$type->toString()}] reference type as static keyword used in non-class context, or current class scope has no parent.");
-            }
-        }
-
-        return (new ConstFetchTypeGetter)($contextualCalleeName, $type->constName); // @phpstan-ignore method.deprecated
+        return $this->operations->fetchConstant(
+            $type->callee instanceof StaticReference ? $type->callee->keyword : $type->callee,
+            $type->constName,
+            $callContext,
+        );
     }
 
     private function resolveMethodCallReferenceType(MethodCallReferenceType $type, CallContext $callContext): Type
@@ -416,36 +408,7 @@ class ReferenceTypeResolver
 
         $assignedType = $this->resolveInContext($type->value, $callContext);
 
-        $result = $objectType->withAssignedPropertyType($type->propertyName, $assignedType);
-
-        if (! $result instanceof Generic) {
-            return $result;
-        }
-
-        if (! $classDefinition = $this->index->getClass($result->name)) {
-            return $result;
-        }
-
-        if (! $propertyDefinition = $classDefinition->getPropertyDefinition($type->propertyName)) {
-            return $result;
-        }
-
-        if (! $declaredPropertyType = $propertyDefinition->type) {
-            return $result;
-        }
-
-        $propertyTemplates = (new TypeWalker)->findAll($declaredPropertyType, fn (Type $t) => $t instanceof TemplateType);
-        foreach ($classDefinition->templateTypes as $index => $classTemplate) {
-            if (! in_array($classTemplate, $propertyTemplates, strict: true)) {
-                continue;
-            }
-
-            if ($inferred = (new RecursiveTemplateSolver)->solve($declaredPropertyType, $assignedType, $classTemplate)) {
-                $result->templateTypes[$index] = $inferred;
-            }
-        }
-
-        return $result;
+        return $this->operations->receiverAfterPropertyAssignment($objectType, $type->propertyName, $assignedType);
     }
 
     /**
