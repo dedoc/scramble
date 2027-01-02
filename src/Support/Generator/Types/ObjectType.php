@@ -14,6 +14,8 @@ class ObjectType extends Type
 
     public ?Type $additionalProperties = null;
 
+    public ?int $minProperties = null;
+
     public function __construct()
     {
         parent::__construct('object');
@@ -75,6 +77,13 @@ class ObjectType extends Type
         return $this;
     }
 
+    public function setMinProperties(?int $minProperties): static
+    {
+        $this->minProperties = $minProperties;
+
+        return $this;
+    }
+
     public function serializeAs31(): mixed
     {
         return $this->serialize(parent::serializeAs31(), fn (OpenApiSerializable $item) => $item->serializeAs31());
@@ -106,6 +115,10 @@ class ObjectType extends Type
 
         if ($this->additionalProperties) {
             $result['additionalProperties'] = $serializeItem($this->additionalProperties);
+        }
+
+        if ($this->minProperties !== null) {
+            $result['minProperties'] = $this->minProperties;
         }
 
         return $result;

@@ -5,7 +5,10 @@ namespace Dedoc\Scramble\Tests\Support\Type;
 use Dedoc\Scramble\Support\Type\Generic;
 use Dedoc\Scramble\Support\Type\IntegerType;
 use Dedoc\Scramble\Support\Type\KeyedArrayType;
+use Dedoc\Scramble\Support\Type\Literal\LiteralStringType;
 use Dedoc\Scramble\Support\Type\MixedType;
+use Dedoc\Scramble\Support\Type\NonEmptyArrayType;
+use Dedoc\Scramble\Support\Type\NonEmptyStringType;
 use Dedoc\Scramble\Support\Type\ObjectType;
 use Dedoc\Scramble\Support\Type\StringType;
 use Dedoc\Scramble\Support\Type\Type;
@@ -44,6 +47,45 @@ test('preserves missing value when widening mixed types', function () {
 
     expect($type->widen()->toString())->toBe('mixed|'.MissingValue::class)
         ->and((new Union([new MixedType, new StringType]))->widen()->toString())->toBe('mixed');
+});
+
+test('widens non-empty string and array unions', function (string $type, string $expectedType) {
+    $type = TestUtils::parseType($type);
+
+    expect($type->widen()->toString())->toBe($expectedType);
+})->with([
+    ['array{}|non-empty-array<int>', 'array<int>'],
+    ['non-empty-array<int>|array{}', 'array<int>'],
+    ['array{}|non-empty-array<string, int>', 'array<string, int>'],
+    ['array<int>|non-empty-array<int>', 'array<int>'],
+    ['array<int>|non-empty-array<string>', 'array<int>|non-empty-array<string>'],
+    ['string|non-empty-string', 'string'],
+    ['non-empty-string|""', 'string'],
+    ['non-empty-string|"wow"', 'non-empty-string'],
+]);
+
+test('preserves attributes when dropping non-empty constraint during widening', function () {
+    $nonEmptyArray = new NonEmptyArrayType(new IntegerType);
+    $nonEmptyArray->setAttribute('description', 'List of IDs');
+
+    $widenedArray = (new Union([new KeyedArrayType([]), $nonEmptyArray]))->widen();
+
+    $nonEmptyString = new NonEmptyStringType;
+    $nonEmptyString->setAttribute('description', 'User label');
+
+    $widenedFromEmptyLiteral = (new Union([$nonEmptyString, new LiteralStringType('')]))->widen();
+
+    $plainString = new StringType;
+    $plainString->setAttribute('description', 'Fallback label');
+
+    $widenedFromPlainString = (new Union([$plainString, new NonEmptyStringType]))->widen();
+
+    expect($widenedArray->toString())->toBe('array<int>')
+        ->and($widenedArray->getAttribute('description'))->toBe('List of IDs')
+        ->and($widenedFromEmptyLiteral->toString())->toBe('string')
+        ->and($widenedFromEmptyLiteral->getAttribute('description'))->toBe('User label')
+        ->and($widenedFromPlainString->toString())->toBe('string')
+        ->and($widenedFromPlainString->getAttribute('description'))->toBe('Fallback label');
 });
 
 test('widens allowed key value generic collections', function (string $collectionClass) {

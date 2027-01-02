@@ -3,6 +3,7 @@
 use Dedoc\Scramble\GeneratorConfig;
 use Dedoc\Scramble\Infer;
 use Dedoc\Scramble\OpenApiContext;
+use Dedoc\Scramble\PhpDoc\PhpDocTypeHelper;
 use Dedoc\Scramble\Support\Generator\ClassBasedReference;
 use Dedoc\Scramble\Support\Generator\OpenApi;
 use Dedoc\Scramble\Support\Generator\Types\IntegerType as OpenApiIntegerType;
@@ -27,6 +28,7 @@ use Dedoc\Scramble\Support\TypeToSchemaExtensions\AnonymousResourceCollectionTyp
 use Dedoc\Scramble\Support\TypeToSchemaExtensions\CarbonInterfaceToSchema;
 use Dedoc\Scramble\Support\TypeToSchemaExtensions\EnumToSchema;
 use Dedoc\Scramble\Support\TypeToSchemaExtensions\JsonResourceTypeToSchema;
+use Dedoc\Scramble\Support\TypeToSchemaExtensions\PlainObjectToSchema;
 use Dedoc\Scramble\Tests\Files\SamplePostModel;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -1462,4 +1464,105 @@ class UnpackedScopedModel_TypeToSchemaTransformerTest extends SamplePostModel
     {
         return $query->where('approved', true);
     }
+}
+
+it('preserves non-empty constraints for PHPDoc string, array, and list types', function (string $doc, array $expected) {
+    $transformer = app(TypeTransformer::class, ['context' => $this->context]);
+    $varNode = PhpDoc::parse($doc)->getVarTagValues()[0];
+    $type = PhpDocTypeHelper::toType($varNode->type);
+
+    expect($transformer->transform($type)->toArray())->toBe($expected);
+})->with([
+    'non-empty-string' => ['/** @var non-empty-string */', ['type' => 'string', 'minLength' => 1]],
+    'non-falsy-string' => ['/** @var non-falsy-string */', ['type' => 'string', 'minLength' => 1]],
+    'truthy-string' => ['/** @var truthy-string */', ['type' => 'string', 'minLength' => 1]],
+    'non-empty-lowercase-string' => ['/** @var non-empty-lowercase-string */', ['type' => 'string', 'minLength' => 1]],
+    'non-empty-uppercase-string' => ['/** @var non-empty-uppercase-string */', ['type' => 'string', 'minLength' => 1]],
+    'non-empty-literal-string' => ['/** @var non-empty-literal-string */', ['type' => 'string', 'minLength' => 1]],
+    'nullable non-empty-string' => ['/** @var ?non-empty-string */', ['type' => ['string', 'null'], 'minLength' => 1]],
+    'non-empty-array<int>' => ['/** @var non-empty-array<int> */', ['type' => 'array', 'items' => ['type' => 'integer'], 'minItems' => 1]],
+    'non-empty-array<int, string>' => ['/** @var non-empty-array<int, string> */', ['type' => 'array', 'items' => ['type' => 'string'], 'minItems' => 1]],
+    'non-empty-list<int>' => ['/** @var non-empty-list<int> */', ['type' => 'array', 'items' => ['type' => 'integer'], 'minItems' => 1]],
+    'nullable non-empty-list<int>' => ['/** @var ?non-empty-list<int> */', ['type' => ['array', 'null'], 'items' => ['type' => 'integer'], 'minItems' => 1]],
+    'non-empty-array<string, int>' => ['/** @var non-empty-array<string, int> */', ['type' => 'object', 'additionalProperties' => ['type' => 'integer'], 'minProperties' => 1]],
+    'nullable non-empty-array<string, int>' => ['/** @var ?non-empty-array<string, int> */', ['type' => ['object', 'null'], 'additionalProperties' => ['type' => 'integer'], 'minProperties' => 1]],
+    'non-empty-array<array-key, int>' => ['/** @var non-empty-array<array-key, int> */', ['type' => 'object', 'additionalProperties' => ['type' => 'integer'], 'minProperties' => 1]],
+    'nested non-empty-array<string, non-empty-string>' => [
+        '/** @var non-empty-array<string, non-empty-string> */',
+        ['type' => 'object', 'additionalProperties' => ['type' => 'string', 'minLength' => 1], 'minProperties' => 1],
+    ],
+    'union non-empty-string|int' => [
+        '/** @var non-empty-string|int */',
+        ['anyOf' => [['type' => 'string', 'minLength' => 1], ['type' => 'integer']]],
+    ],
+    'union non-empty-array<int>|string' => [
+        '/** @var non-empty-array<int>|string */',
+        ['anyOf' => [['type' => 'array', 'items' => ['type' => 'integer'], 'minItems' => 1], ['type' => 'string']]],
+    ],
+    'union non-empty-array<string, int>|int' => [
+        '/** @var non-empty-array<string, int>|int */',
+        ['anyOf' => [['type' => 'object', 'additionalProperties' => ['type' => 'integer'], 'minProperties' => 1], ['type' => 'integer']]],
+    ],
+]);
+
+it('preserves minItems for bare non-empty-array and non-empty-list PHPDoc types', function (string $doc) {
+    $transformer = app(TypeTransformer::class, ['context' => $this->context]);
+    $varNode = PhpDoc::parse($doc)->getVarTagValues()[0];
+    $type = PhpDocTypeHelper::toType($varNode->type);
+
+    expect(json_encode($transformer->transform($type)->toArray()))
+        ->toBe('{"type":"array","items":{},"minItems":1}');
+})->with([
+    'bare non-empty-array' => ['/** @var non-empty-array */'],
+    'bare non-empty-list' => ['/** @var non-empty-list */'],
+]);
+
+it('serializes non-empty constraints in OpenAPI 3.2', function (string $doc, array $expected) {
+    $transformer = app(TypeTransformer::class, ['context' => $this->context]);
+    $varNode = PhpDoc::parse($doc)->getVarTagValues()[0];
+    $type = PhpDocTypeHelper::toType($varNode->type);
+
+    expect($transformer->transform($type)->serializeAs32())->toBe($expected);
+})->with([
+    'non-empty-string' => ['/** @var non-empty-string */', ['type' => 'string', 'minLength' => 1]],
+    'non-empty-list<int>' => ['/** @var non-empty-list<int> */', ['type' => 'array', 'items' => ['type' => 'integer'], 'minItems' => 1]],
+    'non-empty-array<string, int>' => ['/** @var non-empty-array<string, int> */', ['type' => 'object', 'additionalProperties' => ['type' => 'integer'], 'minProperties' => 1]],
+    'nullable non-empty-array<string, int>' => ['/** @var ?non-empty-array<string, int> */', ['type' => ['object', 'null'], 'additionalProperties' => ['type' => 'integer'], 'minProperties' => 1]],
+]);
+
+it('documents plain object properties with non-empty PHPDoc constraints', function () {
+    $transformer = new TypeTransformer(app(Infer::class), $this->context, [
+        PlainObjectToSchema::class,
+    ]);
+
+    $transformer->transform(new ObjectType(NonEmptyProperties_TypeToSchemaTransformerTest::class));
+    $component = $this->context->openApi->components
+        ->getSchema(NonEmptyProperties_TypeToSchemaTransformerTest::class)
+        ->toArray();
+
+    expect($component)->toBe([
+        'type' => 'object',
+        'properties' => [
+            'name' => ['type' => 'string', 'minLength' => 1],
+            'ids' => ['type' => 'array', 'items' => ['type' => 'integer'], 'minItems' => 1],
+            'values' => ['type' => 'array', 'items' => ['type' => 'integer'], 'minItems' => 1],
+            'map' => ['type' => 'object', 'additionalProperties' => ['type' => 'integer'], 'minProperties' => 1],
+        ],
+        'required' => ['name', 'ids', 'values', 'map'],
+    ]);
+});
+
+class NonEmptyProperties_TypeToSchemaTransformerTest
+{
+    /** @var non-empty-string */
+    public string $name;
+
+    /** @var non-empty-list<int> */
+    public array $ids;
+
+    /** @var non-empty-array<int> */
+    public array $values;
+
+    /** @var non-empty-array<string, int> */
+    public array $map;
 }
